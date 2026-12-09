@@ -140,7 +140,8 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     LaunchedEffect(h) {
         for (op in inputs) try { op() } catch (e: Exception) { status = "input failed: ${e.message}" }
     }
-    fun send(s: String) { inputs.trySend { h.write(sessionId, blockId, s) }; snapTick++ }
+    // The snapshot rereads once the bytes have gone (not when they were queued).
+    fun send(s: String) { inputs.trySend { h.write(sessionId, blockId, s); snapTick++ } }
     // Wheel deltas that arrive while a send is queued are merged into it, so a fast fling
     // becomes a few larger scrolls instead of a backlog of tiny network calls.
     val wheelPending = remember { java.util.concurrent.atomic.AtomicInteger(0) }
@@ -196,6 +197,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                 put("session_id", sessionId); put("block_id", blockId)
                 put("event", buildJsonObject { put("type", "paste"); put("payload", buildJsonObject { put("text", text) }) })
             })
+            snapTick++
         }
     }
 
@@ -373,10 +375,10 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
             }
             val text = input; input = ""
             pasteText(text)
-            inputs.trySend { delay(150); h.write(sessionId, blockId, "\r") }
+            inputs.trySend { delay(150); h.write(sessionId, blockId, "\r"); snapTick++ }
         } else if (claude?.working == true) send("\u001b") else key("\r")
     }
-    fun command(c: String) { jumpToLive(); send(c); inputs.trySend { delay(120); h.write(sessionId, blockId, "\r") }; readTick++ }
+    fun command(c: String) { jumpToLive(); send(c); inputs.trySend { delay(120); h.write(sessionId, blockId, "\r"); snapTick++ }; readTick++ }
     val webView = remember {
         WebView(ctx).apply {
             // Without explicit MATCH_PARENT, AndroidView gives the WebView WRAP_CONTENT and it

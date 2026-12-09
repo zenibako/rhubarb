@@ -74,6 +74,8 @@ fun SnapshotPane(
             loaded = tick
             onStatus(null)
             if (lines.isNotEmpty()) list.scrollToItem(lines.size - 1, Int.MAX_VALUE)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             onStatus("Couldn't read the pane: ${e.message ?: e.javaClass.simpleName}")
         }
