@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode { System, Light, Dark }
 enum class TerminalColors { App, Mac }
-enum class Renderer { Ghostty, Xterm }
+/** Snapshot is the Kompakt default: still text that redraws only after input or Refresh. */
+enum class Renderer { Snapshot, Ghostty, Xterm }
 
 /** User preferences, exposed as StateFlows so Compose recomposes when they change. */
 class Settings(private val ctx: Context) {
@@ -76,10 +77,15 @@ class Settings(private val ctx: Context) {
     /** Hosts (by [hostKey]) the user forgot, kept out of the server-provided list too. */
     val hiddenHosts: StateFlow<Set<String>> = _hiddenHosts
 
-    private val _renderer = flow(runCatching { Renderer.valueOf(p.getString("renderer", "Ghostty")!!) }.getOrDefault(Renderer.Ghostty))
+    private val _renderer = flow(runCatching { Renderer.valueOf(p.getString("renderer", "Snapshot")!!) }.getOrDefault(Renderer.Snapshot))
     /** Which terminal engine draws panes: Ghostty (native) or xterm.js (WebView). */
     val renderer: StateFlow<Renderer> = _renderer
     fun setRenderer(v: Renderer) { p.edit().putString("renderer", v.name).apply(); _renderer.value = v }
+
+    private val _snapshotTextSize = flow(p.getInt("snapshot_text_size", 14))
+    /** Text size of the snapshot pane, in sp. */
+    val snapshotTextSize: StateFlow<Int> = _snapshotTextSize
+    fun setSnapshotTextSize(v: Int) { p.edit().putInt("snapshot_text_size", v).apply(); _snapshotTextSize.value = v }
 
     private val _fitToPhone = flow(p.getBoolean("fit_to_phone", true))
     val fitToPhone: StateFlow<Boolean> = _fitToPhone

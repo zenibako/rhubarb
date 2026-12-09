@@ -425,7 +425,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                     val sPanes = nested(panes.filter { it.sessionId == s.sessionId }).let { l -> l.filter { it.blockId in pinned } + l.filterNot { it.blockId in pinned } }
                     val isCollapsed = s.sessionId in collapsed.value
                     item(key = "h" + s.sessionId) {
-                        val rot by animateFloatAsState(if (isCollapsed) -90f else 0f, label = "chevron")
+                        val rot by animateFloatAsState(if (isCollapsed) -90f else 0f, androidx.compose.animation.core.snap(), label = "chevron")
                         val si = sessions.indexOf(s)
                         androidx.compose.foundation.layout.Box {
                         Row(
@@ -485,7 +485,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                     else -> 0f
                                 }
                             } ?: 0f
-                            val shiftAnim by androidx.compose.animation.core.animateFloatAsState(shift, label = "make room")
+                            val shiftAnim by androidx.compose.animation.core.animateFloatAsState(shift, androidx.compose.animation.core.snap(), label = "make room")
                             androidx.compose.foundation.layout.Box(
                                 (if (isDragged) Modifier else Modifier.animateItem(
                                     fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -851,7 +851,7 @@ internal fun SwipeBackground(
 @Composable
 private fun UnreadDot() {
     // Blue like a mail app's unread mark, readable on the board's tinted cards in both themes.
-    val blue = if (isDark()) androidx.compose.ui.graphics.Color(0xFF7DB4FF) else androidx.compose.ui.graphics.Color(0xFF1A63E8)
+    val blue = Ink // the "new" dot: black on E Ink
     androidx.compose.foundation.layout.Box(Modifier.size(9.dp).background(blue, androidx.compose.foundation.shape.CircleShape)
         .then(androidx.compose.ui.Modifier.semantics { contentDescription = "Unread" }))
 }

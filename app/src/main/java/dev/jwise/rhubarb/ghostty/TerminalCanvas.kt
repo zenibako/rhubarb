@@ -61,7 +61,7 @@ fun TerminalCanvas(
     enableGestures: Boolean = true,
     cursorColor: Color = Color.White.copy(alpha = 0.28f),
     cursorTextColor: Color? = null,
-    selectionBackgroundColor: Color = Color(0x663B82F6),
+    selectionBackgroundColor: Color = Color(0x55000000),
     selectionForegroundColor: Color? = null,
     // Hoisted: the host owns selection state so it can render drag handles
     // and mutate either endpoint independently.

@@ -213,9 +213,9 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 headline = { Text("Renderer") },
                 supporting = {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        listOf(dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty", dev.jwise.rhubarb.Renderer.Xterm to "xterm.js").forEachIndexed { i, (v, label) ->
+                        listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty", dev.jwise.rhubarb.Renderer.Xterm to "xterm.js").forEachIndexed { i, (v, label) ->
                             SegmentedButton(selected = renderer == v, onClick = { st.setRenderer(v) },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                                shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(label) }
                         }
                     }
                 })

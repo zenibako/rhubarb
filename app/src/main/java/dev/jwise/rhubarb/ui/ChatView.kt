@@ -140,9 +140,9 @@ fun ChatView(
         }
         // Back to the newest message while you're scrolled up, as in the terminal.
         AnimatedVisibility(!follow, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut()) {
-            androidx.compose.material3.SmallFloatingActionButton(onClick = { scope.launch { list.animateScrollToItem(0); follow = true } }) {
+            enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.ExitTransition.None) {
+            androidx.compose.material3.SmallFloatingActionButton(onClick = { scope.launch { list.scrollToItem(0); follow = true } }) {
                 Icon(Sym.ArrowDownward, "Jump to latest")
             }
         }
@@ -177,7 +177,7 @@ private fun ToolsRow(t: ChatItem.Tools) {
             Icon(Sym.ChevronRight, if (open) "Hide" else "Show", Modifier.size(18.dp).rotate(if (open) 90f else 0f),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
             Column(Modifier.padding(start = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 t.calls.forEach { ToolCallBox(it) }
             }

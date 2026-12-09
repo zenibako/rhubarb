@@ -12,7 +12,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
@@ -22,71 +24,29 @@ import dev.jwise.rhubarb.RexApp
 import dev.jwise.rhubarb.ThemeMode
 import dev.jwise.rhubarb.rex.BlockLive
 
-// Fallback scheme (no dynamic color): a green seed, roles laid out per the M3 tonal model.
-private val LightScheme = lightColorScheme(
-    primary = Color(0xFF3A6A2E), onPrimary = Color.White,
-    primaryContainer = Color(0xFFBBF2A6), onPrimaryContainer = Color(0xFF225118),
-    secondary = Color(0xFF54634D), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD7E8CC), onSecondaryContainer = Color(0xFF3C4B37),
-    tertiary = Color(0xFF386667), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFBBEBEC), onTertiaryContainer = Color(0xFF1E4E4F),
-    error = Color(0xFFBA1A1A), onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A),
-    background = Color(0xFFF8FAF0), onBackground = Color(0xFF191D16),
-    surface = Color(0xFFF8FAF0), onSurface = Color(0xFF191D16),
-    surfaceVariant = Color(0xFFDFE4D7), onSurfaceVariant = Color(0xFF43483F),
-    outline = Color(0xFF73796E), outlineVariant = Color(0xFFC3C8BC),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF2F5EA),
-    surfaceContainer = Color(0xFFECEFE4), surfaceContainerHigh = Color(0xFFE6E9DF),
-    surfaceContainerHighest = Color(0xFFE1E4D9),
-)
-private val DarkScheme = darkColorScheme(
-    primary = Color(0xFFA0D58C), onPrimary = Color(0xFF0C3904),
-    primaryContainer = Color(0xFF225118), onPrimaryContainer = Color(0xFFBBF2A6),
-    secondary = Color(0xFFBBCBB1), onSecondary = Color(0xFF263421),
-    secondaryContainer = Color(0xFF3C4B37), onSecondaryContainer = Color(0xFFD7E8CC),
-    tertiary = Color(0xFFA0CFD0), onTertiary = Color(0xFF003738),
-    tertiaryContainer = Color(0xFF1E4E4F), onTertiaryContainer = Color(0xFFBBEBEC),
-    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF11140F), onBackground = Color(0xFFE1E4D9),
-    surface = Color(0xFF11140F), onSurface = Color(0xFFE1E4D9),
-    surfaceVariant = Color(0xFF43483F), onSurfaceVariant = Color(0xFFC3C8BC),
-    outline = Color(0xFF8D9387), outlineVariant = Color(0xFF43483F),
-    surfaceContainerLowest = Color(0xFF0C0F0A), surfaceContainerLow = Color(0xFF191D16),
-    surfaceContainer = Color(0xFF1D211A), surfaceContainerHigh = Color(0xFF282B24),
-    surfaceContainerHighest = Color(0xFF32362E),
-)
-
+/** The Kompakt edition is light only: E Ink has no dark mode worth the ghosting. */
 @Composable
-fun isDark(): Boolean {
-    val mode by RexApp.instance.settings.themeMode.collectAsState()
-    return when (mode) { ThemeMode.System -> isSystemInDarkTheme(); ThemeMode.Light -> false; ThemeMode.Dark -> true }
-}
+fun isDark(): Boolean = false
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RexTheme(content: @Composable () -> Unit) {
-    val dark = isDark()
-    val dynamic by RexApp.instance.settings.dynamicColor.collectAsState()
-    val ctx = LocalContext.current
-    val scheme: ColorScheme = when {
-        dynamic && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        dark -> DarkScheme
-        else -> LightScheme
+    MaterialExpressiveTheme(colorScheme = EInkScheme, typography = KompaktTypography, motionScheme = NoMotion) {
+        // No ripples: they are motion, and each frame of one is a visible E Ink refresh.
+        CompositionLocalProvider(LocalRippleConfiguration provides null, content = content)
     }
-    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), content = content)
 }
 
 // ---- terminal palettes (our own; used when "Terminal colors" follows the app) ------------------
 
 data class TermPalette(val bg: String, val fg: String, val cursor: String, val ansi: List<String>)
 
+// E Ink: every colour prints black; the two "white" slots stay light enough for reverse video.
 val TermLight = TermPalette(
-    bg = "F8FAF2", fg = "23281F", cursor = "3A6A2E",
+    bg = "FFFFFF", fg = "000000", cursor = "000000",
     ansi = listOf(
-        "23281F", "B3261E", "3A6A2E", "8A5A00", "2F5DA8", "7E4A9E", "1F6E70", "C5CABE",
-        "5B6156", "D2453B", "4E8A3E", "A87410", "4573C4", "9862BA", "2E8B8D", "F2F4EC",
+        "000000", "000000", "000000", "000000", "000000", "000000", "000000", "C8C8C8",
+        "000000", "000000", "000000", "000000", "000000", "000000", "000000", "FFFFFF",
     ),
 )
 val TermDark = TermPalette(
@@ -117,7 +77,9 @@ data class Program(
 )
 
 private val brandBlack = Color(0xFF1F2328)
-private fun brand(name: String, res: Int, color: Color) = Program(name, Sym.SmartToy, agent = true, drawable = res, brandColor = color)
+// Brand marks draw white on black: the panel has no colour to show the brand's own.
+@Suppress("UNUSED_PARAMETER")
+private fun brand(name: String, res: Int, color: Color) = Program(name, Sym.SmartToy, agent = true, drawable = res, brandColor = Ink)
 
 /**
  * What's running in a terminal, from the status a program reports (e.g. claude-code) or its
@@ -131,7 +93,7 @@ fun programOf(l: BlockLive?): Program {
     fun has(vararg k: String) = k.any { app == it || name == it || path.contains("/$it/") || path.endsWith("/$it") }
     return when {
         has("claude-code", "claude") -> Program("Claude Code", Sym.AutoAwesome, agent = true,
-            drawable = R.drawable.ic_claude, brandColor = Color(0xFFD97757))
+            drawable = R.drawable.ic_claude, brandColor = Ink)
         has("gemini") -> brand("Gemini CLI", R.drawable.ic_gemini, Color(0xFF8E75B2))
         has("copilot") -> brand("Copilot CLI", R.drawable.ic_copilot, brandBlack)
         has("opencode") -> brand("OpenCode", R.drawable.ic_opencode, brandBlack)
@@ -154,15 +116,7 @@ fun programOf(l: BlockLive?): Program {
     }
 }
 
-/** Status colors that read on both light and dark surfaces. */
+/** Status "colours": all black on E Ink; states are told apart by their words and icons. */
+@Suppress("UNUSED_PARAMETER")
 @Composable
-fun statusColor(state: String?): Color {
-    val dark = isDark()
-    return when (state) {
-        "blocked" -> if (dark) Color(0xFFF5C15C) else Color(0xFF9A6700)
-        "error" -> androidx.compose.material3.MaterialTheme.colorScheme.error
-        "working" -> if (dark) Color(0xFF86AEF0) else Color(0xFF2F5DA8)
-        "done" -> if (dark) Color(0xFF8FCB78) else Color(0xFF3A6A2E)
-        else -> androidx.compose.material3.MaterialTheme.colorScheme.outline
-    }
-}
+fun statusColor(state: String?): Color = Ink

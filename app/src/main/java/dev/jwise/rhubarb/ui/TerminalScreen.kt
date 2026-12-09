@@ -112,7 +112,11 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     val palette = if (dark) TermDark else TermLight
     val ghostty = remember { dev.jwise.rhubarb.ghostty.GhosttyTerminal(app.scope) }
     // Chosen when the pane opens; switching renderers applies to the next pane opened.
+    // Snapshot (the Kompakt default): still text, no live stream, no resizing the Mac's pane.
+    val snapshotMode = remember { app.settings.renderer.value == dev.jwise.rhubarb.Renderer.Snapshot }
     val useGhostty = remember { app.settings.renderer.value == dev.jwise.rhubarb.Renderer.Ghostty && ghostty.available }
+    var snapTick by remember { mutableStateOf(0) }
+    val snapTextSize by app.settings.snapshotTextSize.collectAsState()
     var canvasGrid by remember { mutableStateOf<IntArray?>(null) } // cols, rows, cellW, cellH at the canvas's font
 
     var status by remember { mutableStateOf<String?>("connecting…") }
@@ -137,7 +141,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     LaunchedEffect(h) {
         for (op in inputs) try { op() } catch (e: Exception) { status = "input failed: ${e.message}" }
     }
-    fun send(s: String) { inputs.trySend { h.write(sessionId, blockId, s) } }
+    fun send(s: String) { inputs.trySend { h.write(sessionId, blockId, s) }; snapTick++ }
     // Wheel deltas that arrive while a send is queued are merged into it, so a fast fling
     // becomes a few larger scrolls instead of a backlog of tiny network calls.
     val wheelPending = remember { java.util.concurrent.atomic.AtomicInteger(0) }
@@ -397,7 +401,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                 wheel = { n, c, r -> wheel(n, c, r) },
             ), "Android")
             // Only the xterm.js renderer uses the page; with Ghostty it would sit unsized and log.
-            if (!useGhostty) loadUrl("file:///android_asset/term/index.html")
+            if (!useGhostty && !snapshotMode) loadUrl("file:///android_asset/term/index.html")
         }
     }
     // Calls made before the page is ready are queued, in order, and run once it is.
@@ -421,6 +425,13 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     DisposableEffect(blockId) {
         app.visibleBlockId = blockId
         app.notifier.cancel(blockId)
+        if (snapshotMode) {
+            status = null
+            return@DisposableEffect onDispose {
+                if (app.visibleBlockId == blockId) app.visibleBlockId = null
+                webView.destroy()
+            }
+        }
         val stream = TerminalStream(h.control, sessionId, blockId, app.scope, if (useGhostty) ghostty::restore else null)
         val pending = ByteArrayOutputStream()
         // Subscribe before the stream starts: the events flow has no replay, so anything
@@ -477,6 +488,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     // The chat hides the terminal, so while it shows the pane goes back to the Mac's size; switching
     // back to the terminal fits it to the phone again (if Fit to phone is on).
     LaunchedEffect(canvasGrid?.toList(), autoFit, showChat) {
+        if (snapshotMode) return@LaunchedEffect // the Mac keeps its size; the phone just reads
         if (showChat) {
             if (owned) { owned = false; release(h, sessionId, blockId) }
             return@LaunchedEffect
@@ -521,6 +533,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    if (snapshotMode && !showChat) IconButton(onClick = { snapTick++ }) { Icon(Sym.Refresh, "Refresh") }
                     if (chatSource != null) IconButton(onClick = { chatChoice = !showChat; follower?.choice = chatChoice }) {
                         if (showChat) Icon(Sym.Terminal, "Show the terminal") else Icon(Sym.Chat, "Show the conversation")
                     }
@@ -539,7 +552,13 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                             if (useGhostty && !showChat) DropdownMenuItem(text = { Text("Find") }, leadingIcon = { Icon(Sym.Search, null) },
                                 onClick = { paneMenu = false; compose = false; finding = true })
                             // Zoom only applies when the pane keeps the Mac's size (Fit to phone off).
-                            if (!owned && !showChat) {
+                            if (snapshotMode && !showChat) {
+                                DropdownMenuItem(text = { Text("Larger text") }, leadingIcon = { Icon(Sym.ZoomIn, null) },
+                                    onClick = { app.settings.setSnapshotTextSize((snapTextSize + 1).coerceAtMost(22)) })
+                                DropdownMenuItem(text = { Text("Smaller text") }, leadingIcon = { Icon(Sym.ZoomOut, null) },
+                                    onClick = { app.settings.setSnapshotTextSize((snapTextSize - 1).coerceAtLeast(10)) })
+                            }
+                            if (!owned && !showChat && !snapshotMode) {
                                 DropdownMenuItem(text = { Text("Larger text") }, leadingIcon = { Icon(Sym.ZoomIn, null) },
                                     onClick = { zoom = (zoom * 1.15f).coerceAtMost(4f); if (!useGhostty) js("rex.zoom($zoom)") })
                                 DropdownMenuItem(text = { Text("Smaller text") }, leadingIcon = { Icon(Sym.ZoomOut, null) },
@@ -574,7 +593,9 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                 else androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth(), color = color)
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (useGhostty) {
+                if (snapshotMode) {
+                    SnapshotPane(h, sessionId, blockId, tick = snapTick + readTick, textSize = snapTextSize, onStatus = { status = it })
+                } else if (useGhostty) {
                     GhosttyPane(
                         ghostty = ghostty, zoom = zoom, fitToWidth = !owned, background = palette.bg,
                         // With the message box, a tap puts the cursor there; the key bar's Keyboard

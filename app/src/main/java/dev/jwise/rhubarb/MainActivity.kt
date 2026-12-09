@@ -55,6 +55,19 @@ class MainActivity : ComponentActivity() {
         setContent { RexTheme { AppNav(deepLink) } }
     }
 
+    // Volume keys page the snapshot pane (VolumeKeys); elsewhere they change the volume.
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val d = dev.jwise.rhubarb.ui.VolumeKeys.direction(keyCode) ?: return super.onKeyDown(keyCode, event)
+        val h = dev.jwise.rhubarb.ui.VolumeKeys.handler ?: return super.onKeyDown(keyCode, event)
+        h(d)
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (dev.jwise.rhubarb.ui.VolumeKeys.direction(keyCode) != null && dev.jwise.rhubarb.ui.VolumeKeys.handler != null) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
