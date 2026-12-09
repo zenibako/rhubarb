@@ -223,13 +223,10 @@ private fun CtrlKey(mods: KeyMods, onKey: (String) -> Unit) {
             Text("ctrl", color = fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                 textDecoration = if (mods.ctrl == ModState.Locked) TextDecoration.Underline else null)
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        KompaktMenu(expanded = menu, onDismissRequest = { menu = false }, title = "Control keys") {
             for ((k, what) in ctrlShortcuts) {
-                DropdownMenuItem(
-                    text = { Text(what) },
-                    leadingIcon = { Text("^$k", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold) },
-                    onClick = { menu = false; mods.ctrl = ModState.Off; onKey(((k[0].code - 64).toChar()).toString()) },
-                )
+                KompaktMenuItem("^$k  $what", null,
+                    onClick = { menu = false; mods.ctrl = ModState.Off; onKey(((k[0].code - 64).toChar()).toString()) })
             }
         }
     }

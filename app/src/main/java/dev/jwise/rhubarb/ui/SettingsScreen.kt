@@ -48,7 +48,6 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     val st = app.settings
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val themeMode by st.themeMode.collectAsState()
     val dynamic by st.dynamicColor.collectAsState()
@@ -68,13 +67,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Sym.ArrowBack, "Back") } },
-                scrollBehavior = scroll,
-            )
+            KompaktTopBar(title = "Settings", onBack = onBack)
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
@@ -244,13 +238,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     }
 
     forgetting?.let { (label, url) ->
-        AlertDialog(
-            onDismissRequest = { forgetting = null },
-            title = { Text("Forget $label?") },
-            text = { Text("You can add it again later.") },
-            confirmButton = { TextButton(onClick = { st.forgetHost(url); forgetting = null }) { Text("Forget") } },
-            dismissButton = { TextButton(onClick = { forgetting = null }) { Text("Cancel") } },
-        )
+        KompaktConfirm("Forget $label?", "You can add it again later.", "Forget",
+            onConfirm = { st.forgetHost(url); forgetting = null }, onDismiss = { forgetting = null })
     }
 
     editing?.let { which ->

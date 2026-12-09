@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -507,31 +506,19 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     Scaffold(
         containerColor = termBg,
         topBar = {
-            TopAppBar(
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = termBg, scrolledContainerColor = termBg, titleContentColor = termFg,
-                    navigationIconContentColor = termFg, actionIconContentColor = termFg,
-                ),
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Sym.ArrowBack, "Back") } },
-                title = {
-                    Column {
-                        val paneLabel = window?.blocks?.takeIf { it.size > 1 }?.firstOrNull { it.blockId == blockId }?.label
-                        Text(listOfNotNull(window?.label ?: "Terminal", paneLabel).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val sub = listOfNotNull(
-                            jsLog.takeIf { !useGhostty },
-                            status,
-                            "password prompt".takeIf { passwordPrompt },
-                            (conn as? dev.jwise.rhubarb.rex.ConnState.Failed)?.reason,
-                            statusLabel(bl?.top)?.let { "${prog.name.takeIf { prog.agent } ?: ""} $it".trim() },
-                            bl?.title?.ifBlank { null },
-                        ).joinToString(" · ")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (bl?.top != null) { StatusDot(bl.top?.state); Spacer(Modifier.width(6.dp)) }
-                            Text(sub, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = termFg.copy(alpha = 0.7f))
-                        }
-                    }
-                },
+            val paneLabel = window?.blocks?.takeIf { it.size > 1 }?.firstOrNull { it.blockId == blockId }?.label
+            val sub = listOfNotNull(
+                jsLog.takeIf { !useGhostty && !snapshotMode },
+                status,
+                "password prompt".takeIf { passwordPrompt },
+                (conn as? dev.jwise.rhubarb.rex.ConnState.Failed)?.reason,
+                statusLabel(bl?.top)?.let { "${prog.name.takeIf { prog.agent } ?: ""} $it".trim() },
+                bl?.title?.ifBlank { null },
+            ).joinToString(" · ")
+            KompaktTopBar(
+                title = listOfNotNull(window?.label ?: "Terminal", paneLabel).joinToString(" · "),
+                subtitle = sub,
+                onBack = onBack,
                 actions = {
                     if (snapshotMode && !showChat) IconButton(onClick = { snapTick++ }) { Icon(Sym.Refresh, "Refresh") }
                     if (chatSource != null) IconButton(onClick = { chatChoice = !showChat; follower?.choice = chatChoice }) {
@@ -540,7 +527,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                     var paneMenu by remember { mutableStateOf(false) }
                     androidx.compose.foundation.layout.Box {
                         IconButton(onClick = { paneMenu = true }) { Icon(Sym.MoreVert, "More") }
-                        DropdownMenu(expanded = paneMenu, onDismissRequest = { paneMenu = false }) {
+                        KompaktMenu(expanded = paneMenu, onDismissRequest = { paneMenu = false }, title = "Pane") {
                             fun run(what: String, op: suspend () -> Unit) {
                                 paneMenu = false
                                 scope.launch {
@@ -549,31 +536,31 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                                     }
                                 }
                             }
-                            if (useGhostty && !showChat) DropdownMenuItem(text = { Text("Find") }, leadingIcon = { Icon(Sym.Search, null) },
+                            if (useGhostty && !showChat) KompaktMenuItem("Find", Sym.Search,
                                 onClick = { paneMenu = false; compose = false; finding = true })
                             // Zoom only applies when the pane keeps the Mac's size (Fit to phone off).
                             if (snapshotMode && !showChat) {
-                                DropdownMenuItem(text = { Text("Larger text") }, leadingIcon = { Icon(Sym.ZoomIn, null) },
+                                KompaktMenuItem("Larger text", Sym.ZoomIn,
                                     onClick = { app.settings.setSnapshotTextSize((snapTextSize + 1).coerceAtMost(22)) })
-                                DropdownMenuItem(text = { Text("Smaller text") }, leadingIcon = { Icon(Sym.ZoomOut, null) },
+                                KompaktMenuItem("Smaller text", Sym.ZoomOut,
                                     onClick = { app.settings.setSnapshotTextSize((snapTextSize - 1).coerceAtLeast(10)) })
                             }
                             if (!owned && !showChat && !snapshotMode) {
-                                DropdownMenuItem(text = { Text("Larger text") }, leadingIcon = { Icon(Sym.ZoomIn, null) },
+                                KompaktMenuItem("Larger text", Sym.ZoomIn,
                                     onClick = { zoom = (zoom * 1.15f).coerceAtMost(4f); if (!useGhostty) js("rex.zoom($zoom)") })
-                                DropdownMenuItem(text = { Text("Smaller text") }, leadingIcon = { Icon(Sym.ZoomOut, null) },
+                                KompaktMenuItem("Smaller text", Sym.ZoomOut,
                                     onClick = { zoom = (zoom / 1.15f).coerceAtLeast(0.5f); if (!useGhostty) js("rex.zoom($zoom)") })
                             }
-                            DropdownMenuItem(text = { Text("Send an image") }, leadingIcon = { Icon(Sym.AddPhotoAlternate, null) },
+                            KompaktMenuItem("Send an image", Sym.AddPhotoAlternate,
                                 onClick = { paneMenu = false; pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                             if (h.control.apiRevision >= dev.jwise.rhubarb.rex.RexDownload.MIN_REVISION)
-                                DropdownMenuItem(text = { Text("Download a file") }, leadingIcon = { Icon(Sym.Download, null) },
+                                KompaktMenuItem("Download a file", Sym.Download,
                                     onClick = { paneMenu = false; downloading = true })
-                            DropdownMenuItem(text = { Text("Share output") }, leadingIcon = { Icon(Sym.Share, null) },
+                            KompaktMenuItem("Share output", Sym.Share,
                                 onClick = { run("share it") { sharePaneText(ctx, h, sessionId, blockId, window?.label ?: "Terminal") } })
-                            DropdownMenuItem(text = { Text("Clear screen") }, leadingIcon = { Icon(Sym.ClearAll, null) },
+                            KompaktMenuItem("Clear screen", Sym.ClearAll,
                                 onClick = { run("clear it") { h.clearPane(sessionId, blockId) } })
-                            DropdownMenuItem(text = { Text("Reset terminal") }, leadingIcon = { Icon(Sym.RestartAlt, null) },
+                            KompaktMenuItem("Reset terminal", Sym.RestartAlt,
                                 onClick = { run("reset it") { h.resetPane(sessionId, blockId) } })
                         }
                     }
@@ -679,10 +666,10 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                     leadingIcon = {
                         androidx.compose.foundation.layout.Box {
                             IconButton(onClick = { attachMenu = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes()) { Icon(Sym.Add, "Attach") }
-                            DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
-                                DropdownMenuItem(text = { Text("Photo") }, leadingIcon = { Icon(Sym.AddPhotoAlternate, null) },
+                            KompaktMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }, title = "Attach") {
+                                KompaktMenuItem("Photo", Sym.AddPhotoAlternate,
                                     onClick = { attachMenu = false; pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-                                DropdownMenuItem(text = { Text("File") }, leadingIcon = { Icon(Sym.AttachFile, null) },
+                                KompaktMenuItem("File", Sym.AttachFile,
                                     onClick = { attachMenu = false; pickFiles.launch(arrayOf("*/*")) })
                             }
                         }

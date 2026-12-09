@@ -86,15 +86,10 @@ private data class Pane(val sessionId: String, val windowId: String, val blockId
 /** A destructive action waiting for the user to confirm it. */
 private class Confirm(val title: String, val text: String, val action: String, val run: suspend (dev.jwise.rhubarb.rex.RexHub) -> Unit)
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
-private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false, onClick: () -> Unit) {
-    val color = if (danger) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified
-    DropdownMenuItem(
-        text = { Text(text, color = color) },
-        leadingIcon = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
-        onClick = onClick,
-    )
-}
+private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false, onClick: () -> Unit) =
+    KompaktMenuItem(text, icon, onClick)
 
 /** What a rename dialog is renaming: a pane when [blockId] is set, a window when [windowId] is, else the session. */
 private data class Rename(val sessionId: String, val windowId: String?, val current: String, val blockId: String? = null)
@@ -182,7 +177,6 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
     }
     fun nested(list: List<Pane>) = dev.jwise.rhubarb.agent.HelperAgents.nest(list, { it.blockId }, helperOf)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val topScroll = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     // The "Needs you" board: what each agent needs, grouped. Finished and failed work stays until
     // its pane is opened or its card cleared.
@@ -243,49 +237,32 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
         topBar = {
             // The server's name, large, collapsing into a slim bar on scroll (as in Settings).
             // Tap it to switch hosts. The subtitle is the connection state.
-            val (dot, text) = when (conn) {
+            val (_, text) = when (conn) {
                 is ConnState.Connected -> "done" to "${plural(sessions.size, "session")} · ${plural(panes.size, "pane")}"
                 is ConnState.Connecting -> "working" to "Connecting…"
                 is ConnState.Failed -> "error" to "Offline · ${(conn as ConnState.Failed).reason}"
                 ConnState.Idle -> null to "Idle"
             }
-            androidx.compose.material3.LargeFlexibleTopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { showHosts = true }) {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Icon(Sym.ArrowDropDown, "Switch host")
-                    }
-                },
-                subtitle = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusDot(dot); Spacer(Modifier.width(6.dp))
-                        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
-                scrollBehavior = topScroll,
-            )
+            KompaktTopBar(title = title, subtitle = text, onTitleClick = { showHosts = true }, titleClickLabel = "Switch host")
         },
         // A docked bottom bar (M3): Settings, Needs you, New session in the middle, Hosts, Search.
         bottomBar = {
-            androidx.compose.material3.FlexibleBottomAppBar(
-                horizontalArrangement = androidx.compose.material3.BottomAppBarDefaults.FlexibleHorizontalArrangement,
-            ) {
-                IconButton(onClick = onSettings, shapes = androidx.compose.material3.IconButtonDefaults.shapes()) { Icon(Sym.Settings, "Settings") }
-                androidx.compose.material3.IconToggleButton(checked = boardOn, onCheckedChange = { app.settings.board.set(it) },
-                    shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes()) {
+            KompaktBottomBar {
+                IconButton(onClick = onSettings) { Icon(Sym.Settings, "Settings", tint = Ink) }
+                IconButton(onClick = { app.settings.board.set(!boardOn) }) {
                     Icon(if (boardOn) Sym.VisibilityFilled else Sym.VisibilityOff,
-                        if (boardOn) "Hide the Needs you board" else "Show the Needs you board")
+                        if (boardOn) "Hide the Needs you board" else "Show the Needs you board", tint = Ink)
                 }
-                androidx.compose.material3.FilledIconButton(
-                    onClick = { if (conn is ConnState.Connected) creating = "" },
-                    modifier = Modifier.size(56.dp),
-                    // A rounded square that squeezes a little when pressed, like M3's docked toolbar FAB.
-                    shapes = androidx.compose.material3.IconButtonShapes(
-                        shape = MaterialTheme.shapes.large, pressedShape = MaterialTheme.shapes.medium),
-                ) { Icon(Sym.Add, "New session") }
-                IconButton(onClick = { showHosts = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes()) { Icon(Sym.Dns, "Hosts") }
-                IconButton(onClick = { searching = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes()) { Icon(Sym.Search, "Search") }
+                // The stock "+": a black 42x36 block with 8 dp corners.
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(width = 42.dp, height = 36.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                        .background(Ink)
+                        .clickable(onClickLabel = "New session") { if (conn is ConnState.Connected) creating = "" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Sym.Add, "New session", tint = Paper) }
+                IconButton(onClick = { showHosts = true }) { Icon(Sym.Dns, "Hosts", tint = Ink) }
+                IconButton(onClick = { searching = true }) { Icon(Sym.Search, "Search", tint = Ink) }
             }
         },
     ) { pad ->
@@ -294,13 +271,14 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
             onRefresh = { scope.launch { refreshing = true; hub?.refreshAll(); refreshing = false } },
             modifier = Modifier.padding(pad).fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize().nestedScroll(topScroll.nestedScrollConnection), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                 // A fixed first row: rows that appear above the sessions later (the board) then show
                 // instead of landing above the top of a list that hasn't been scrolled.
                 item(key = "top") { Spacer(Modifier.height(1.dp)) }
                 if (conn is ConnState.Failed && sessions.isEmpty()) {
                     item {
                         Card(
+                            border = androidx.compose.foundation.BorderStroke(2.dp, Ink),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                         ) {
@@ -319,6 +297,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                 // The demo says so, and offers the way to a real Mac.
                 if (dev.jwise.rhubarb.rex.Demo.isDemo(app.serverUrl) && !demoBannerHidden) item(key = "demo") {
                     Card(
+                        border = androidx.compose.foundation.BorderStroke(2.dp, Ink),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                         shape = MaterialTheme.shapes.extraLarge,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -398,6 +377,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                     itemsIndexed(attention, key = { _, p -> "a" + p.blockId }) { _, p ->
                         val l = live[p.blockId]; val top = l?.top; val prog = programOf(l)
                         Card(
+                            border = androidx.compose.foundation.BorderStroke(2.dp, Ink),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                             shape = MaterialTheme.shapes.extraLarge,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -448,7 +428,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                             Spacer(Modifier.width(4.dp))
                             Icon(Sym.ExpandMore, if (isCollapsed) "Expand" else "Collapse", modifier = Modifier.rotate(rot))
                         }
-                        DropdownMenu(expanded = menuFor == "s:" + s.sessionId, onDismissRequest = { menuFor = null },
+                        KompaktMenu(title = s.label.ifBlank { "Session" }, expanded = menuFor == "s:" + s.sessionId, onDismissRequest = { menuFor = null },
                             offset = androidx.compose.ui.unit.DpOffset(24.dp, 0.dp)) {
                             MenuItem("Rename session", Sym.Edit) { menuFor = null; renaming = Rename(s.sessionId, null, s.label) }
                             if (si > 0) MenuItem("Move up", Sym.ArrowUpward) {
@@ -457,7 +437,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                             if (si in 0 until sessions.size - 1) MenuItem("Move down", Sym.ArrowDownward) {
                                 act("move it") { it.moveSession(s.sessionId, sessions.getOrNull(si + 2)?.sessionId) }
                             }
-                            HorizontalDivider()
+                            DashedDivider()
                             MenuItem("End session", Sym.DeleteForever, danger = true) {
                                 menuFor = null
                                 confirm = Confirm("End ${s.label.ifBlank { "this session" }}?",
@@ -597,7 +577,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 trailing = { StatusTag(top) },
                             )
                             }
-                            DropdownMenu(expanded = menuFor == "p:" + p.blockId, onDismissRequest = { menuFor = null },
+                            KompaktMenu(title = p.window, expanded = menuFor == "p:" + p.blockId, onDismissRequest = { menuFor = null },
                                 offset = androidx.compose.ui.unit.DpOffset(32.dp, 0.dp)) {
                                 MenuItem("Rename tab", Sym.Edit) { menuFor = null; renaming = Rename(p.sessionId, p.windowId, p.window) }
                                 if (p.multi) MenuItem("Rename pane", Sym.Edit) { menuFor = null; renaming = Rename(p.sessionId, p.windowId, p.label, p.blockId) }
@@ -614,7 +594,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 MenuItem("Clear screen", Sym.ClearAll) {
                                     act("clear it") { it.clearPane(p.sessionId, p.blockId) }
                                 }
-                                HorizontalDivider()
+                                DashedDivider()
                                 MenuItem("Close tab", Sym.Close, danger = true) {
                                     menuFor = null
                                     confirm = Confirm("Close ${p.window}?",
@@ -666,16 +646,8 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
     }
 
     confirm?.let { c ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(c.title) },
-            text = { Text(c.text) },
-            confirmButton = {
-                TextButton(onClick = { confirm = null; act(c.action.lowercase()) { c.run(it) } },
-                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(c.action) }
-            },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
-        )
+        KompaktConfirm(c.title, c.text, c.action,
+            onConfirm = { confirm = null; act(c.action.lowercase()) { c.run(it) } }, onDismiss = { confirm = null })
     }
 
     if (showHosts) HostSheet(onDismiss = { showHosts = false }, onAddServer = onAddServer)
@@ -779,6 +751,7 @@ private fun BoardCard(
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     Card(
+        border = androidx.compose.foundation.BorderStroke(2.dp, Ink),
         colors = CardDefaults.cardColors(containerColor = container),
         shape = MaterialTheme.shapes.extraLarge,
         // A helper sits indented under its lead.

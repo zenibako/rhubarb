@@ -100,13 +100,11 @@ fun AgentStrip(profile: dev.jwise.rhubarb.agent.AgentProfile, screen: ClaudeScre
                     shape = CircleShape, border = null, colors = tonalChip(),
                     leadingIcon = { Icon(Sym.Speed, null, Modifier.size(AssistChipDefaults.IconSize)) },
                 )
-                DropdownMenu(expanded = effortMenu, onDismissRequest = { effortMenu = false }) {
+                KompaktMenu(expanded = effortMenu, onDismissRequest = { effortMenu = false }, title = "Effort") {
                     levels.forEach { level ->
-                        DropdownMenuItem(
-                            text = { Text(level) },
-                            trailingIcon = { if (level == screen?.effort) Icon(Sym.Check, "Current") },
-                            onClick = { effortMenu = false; onCommand("/effort $level") },
-                        )
+                        KompaktMenuItem(if (level == screen?.effort) "$level · current" else level,
+                            if (level == screen?.effort) Sym.Check else null,
+                            onClick = { effortMenu = false; onCommand("/effort $level") })
                     }
                 }
             }
@@ -127,13 +125,9 @@ fun AgentStrip(profile: dev.jwise.rhubarb.agent.AgentProfile, screen: ClaudeScre
         }
     }
     confirming?.let { c ->
-        AlertDialog(
-            onDismissRequest = { confirming = null },
-            title = { Text("Start over?") },
-            text = { Text("$c starts ${profile.program} on a fresh conversation. The old one can usually be picked up again later.") },
-            confirmButton = { TextButton(onClick = { confirming = null; onCommand(c) }) { Text(c) } },
-            dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
-        )
+        KompaktConfirm("Start over?",
+            "$c starts ${profile.program} on a fresh conversation. The old one can usually be picked up again later.",
+            c, onConfirm = { confirming = null; onCommand(c) }, onDismiss = { confirming = null })
     }
 }
 
