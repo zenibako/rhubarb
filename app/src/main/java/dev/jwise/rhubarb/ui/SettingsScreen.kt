@@ -101,7 +101,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                     if (forgetting == null && swipe.currentValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled) swipe.reset()
                 }
                 androidx.compose.material3.SwipeToDismissBox(
-                    state = swipe, enableDismissFromStartToEnd = false, gesturesEnabled = !current,
+                    state = swipe, enableDismissFromStartToEnd = false, gesturesEnabled = false,
                     backgroundContent = {
                         if (swipe.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled)
                             SwipeBackground(Sym.DeleteForever, "Forget", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
@@ -122,7 +122,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 }
             }
             if (hosts.any { (_, u) -> !isCurrentHost(u) }) {
-                Text("Swipe a host left to forget it", style = MaterialTheme.typography.bodySmall,
+                Text("Hold a host to forget it", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
             }
 

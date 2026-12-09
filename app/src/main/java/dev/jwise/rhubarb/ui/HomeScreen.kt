@@ -347,7 +347,8 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                                 placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                                 fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-                            state = swipe, enableDismissFromEndToStart = clearable || canEsc,
+                            // E Ink: no swipes. Hold the card for Pin, Clear or Esc instead.
+                            state = swipe, gesturesEnabled = false, enableDismissFromEndToStart = clearable || canEsc,
                             backgroundContent = {
                                 when (swipe.dismissDirection) {
                                     androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd ->
@@ -368,7 +369,20 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                             onOpen = { onOpen(p.sessionId, p.blockId) },
                             onClear = { app.settings.markSeen(p.blockId, live[p.blockId]?.top?.updatedAt) },
                             onAnswer = { mp, o -> answer(p, mp, o) },
+                            onMenu = { menuFor = "b:" + p.blockId },
                         )
+                        }
+                        KompaktMenu(title = p.window, expanded = menuFor == "b:" + p.blockId, onDismissRequest = { menuFor = null }) {
+                            MenuItem("Open", Sym.Terminal) { menuFor = null; onOpen(p.sessionId, p.blockId) }
+                            MenuItem(if (isPinned) "Unpin" else "Pin to top", Sym.PushPin) { menuFor = null; app.settings.togglePin(p.blockId) }
+                            if (clearable) MenuItem("Clear card", Sym.Check) {
+                                menuFor = null; app.settings.markSeen(p.blockId, live[p.blockId]?.top?.updatedAt)
+                            }
+                            if (canEsc) MenuItem(if (cardGroup == "Needs you") "Decline (send Esc)" else "Stop (send Esc)", Sym.Close) {
+                                menuFor = null
+                                hub?.let { h -> scope.launch { runCatching { h.write(p.sessionId, p.blockId, "\u001b") } } }
+                                android.widget.Toast.makeText(ctx, "Sent Esc to ${p.window}", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -500,7 +514,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 if (confirm == null && swipe.currentValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled) swipe.reset()
                             }
                             androidx.compose.material3.SwipeToDismissBox(
-                                state = swipe, gesturesEnabled = drag == null,
+                                state = swipe, gesturesEnabled = false,
                                 backgroundContent = {
                                     when (swipe.dismissDirection) {
                                         androidx.compose.material3.SwipeToDismissBoxValue.EndToStart ->
@@ -516,36 +530,8 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 index = i, count = sPanes.size,
                                 selected = p.blockId == selected,
                                 onClick = { onOpen(p.sessionId, p.blockId) },
-                                // Hold and drag to move the tab (the Mac's order too); hold and let go for the menu.
-                                gestures = Modifier.holdToMove(p.blockId,
-                                    onLift = {
-                                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                        val h0 = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == p.blockId }?.size?.toFloat() ?: 200f
-                                        drag = TabDrag(s.sessionId, p.blockId, i, 0f, h0)
-                                    },
-                                    onMove = { dy ->
-                                        val d = drag ?: return@holdToMove
-                                        // Where the lifted row's middle is now, among this session's visible rows.
-                                        val infos = listState.layoutInfo.visibleItemsInfo
-                                        val me = infos.firstOrNull { it.key == p.blockId }
-                                        val mid = (me?.offset ?: 0) + d.height / 2 + d.dy + dy
-                                        val target = sPanes.indices.lastOrNull { k ->
-                                            val info = infos.firstOrNull { it.key == sPanes[k].blockId } ?: return@lastOrNull false
-                                            mid >= info.offset
-                                        } ?: 0
-                                        drag = d.copy(dy = d.dy + dy, target = target)
-                                    },
-                                    onDrop = { moved ->
-                                        val d = drag; drag = null
-                                        if (!moved) { menuFor = "p:" + p.blockId; return@holdToMove }
-                                        if (d == null || d.target == i) return@holdToMove
-                                        // Move the tab before the target row's tab (dropping lower: after it).
-                                        val targetWin = sPanes[d.target].windowId
-                                        if (targetWin == p.windowId) return@holdToMove
-                                        val order = wins.map { it.windowId }
-                                        val before = if (d.target > i) order.getOrNull(order.indexOf(targetWin) + 1) else targetWin
-                                        act("move it") { it.moveWindow(p.sessionId, p.windowId, before) }
-                                    }),
+                                // E Ink: hold for the menu (Move up / Move down there) rather than drag.
+                                onLongClick = { menuFor = "p:" + p.blockId },
                                 leading = {
                                     if (p.blockId in helperOf) Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Sym.SubdirectoryArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -582,6 +568,13 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 MenuItem("Rename tab", Sym.Edit) { menuFor = null; renaming = Rename(p.sessionId, p.windowId, p.window) }
                                 if (p.multi) MenuItem("Rename pane", Sym.Edit) { menuFor = null; renaming = Rename(p.sessionId, p.windowId, p.label, p.blockId) }
                                 MenuItem(if (isPinned) "Unpin" else "Pin to top", Sym.PushPin) { menuFor = null; app.settings.togglePin(p.blockId) }
+                                // Moves the tab in the Mac's order too.
+                                if (wi > 0) MenuItem("Move up", Sym.ArrowUpward) {
+                                    menuFor = null; act("move it") { it.moveWindow(p.sessionId, p.windowId, wins[wi - 1].windowId) }
+                                }
+                                if (wi in 0 until wins.size - 1) MenuItem("Move down", Sym.ArrowDownward) {
+                                    menuFor = null; act("move it") { it.moveWindow(p.sessionId, p.windowId, wins.getOrNull(wi + 2)?.windowId) }
+                                }
                                 // Read / unread, as in a mail app: for a pane that asked, finished or failed.
                                 if (unread(p)) MenuItem("Mark as read", Sym.Check) {
                                     menuFor = null; app.settings.markSeen(p.blockId, live[p.blockId]?.top?.updatedAt)
@@ -602,8 +595,6 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                         it.closeWindow(p.sessionId, p.windowId)
                                     }
                                 }
-                                Text("Hold and drag a tab to move it", style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                             }
                             }
                         }
@@ -743,6 +734,7 @@ private fun BoardCard(
     prompt: dev.jwise.rhubarb.agent.MenuPrompt?, busy: Boolean,
     onOpen: () -> Unit, onClear: () -> Unit,
     onAnswer: (dev.jwise.rhubarb.agent.MenuPrompt, dev.jwise.rhubarb.agent.MenuOption) -> Unit,
+    onMenu: () -> Unit = {},
 ) {
     val top = l?.top; val prog = programOf(l)
     val container = when (group) {
@@ -755,8 +747,9 @@ private fun BoardCard(
         colors = CardDefaults.cardColors(containerColor = container),
         shape = MaterialTheme.shapes.extraLarge,
         // A helper sits indented under its lead.
-        modifier = Modifier.fillMaxWidth().padding(start = if (helper != null) 40.dp else 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
-        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().padding(start = if (helper != null) 40.dp else 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .combinedClickable(onClick = onOpen, onLongClickLabel = "Card options", onLongClick = onMenu),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
