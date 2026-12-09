@@ -114,7 +114,7 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { job?.cancel(); onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    KompaktSheet(onDismissRequest = { job?.cancel(); onDismiss() }) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Download a file", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
             val done = got

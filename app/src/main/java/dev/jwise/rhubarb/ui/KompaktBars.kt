@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -200,5 +201,35 @@ fun KompaktConfirm(title: String, text: String, action: String, onConfirm: () ->
         Text(text, Modifier.fillMaxWidth().padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center, color = Ink)
         KompaktButton(action, filled = false, modifier = Modifier.fillMaxWidth(), onClick = onConfirm)
+    }
+}
+
+/**
+ * A drop-in for ModalBottomSheet: the same white sheet with a 3 dp black top border, but it
+ * appears at once, with no slide, dim or drag handle. The content scrolls itself if it needs to.
+ */
+@Composable
+fun KompaktSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.setDimAmount(0f)
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window?.setWindowAnimations(0)
+        }
+        val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.9f).dp
+        Box(
+            Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismissRequest)
+                .imePadding(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = maxH).background(Paper)
+                    .drawBehind { drawRect(Ink, size = size.copy(height = 3.dp.toPx())) }
+                    .clickable(remember { MutableInteractionSource() }, null) {}
+                    .padding(top = 3.dp + 16.dp),
+                content = content,
+            )
+        }
     }
 }

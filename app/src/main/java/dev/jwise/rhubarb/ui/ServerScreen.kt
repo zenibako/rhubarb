@@ -144,7 +144,7 @@ private fun Step(n: Int, title: String, detail: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddServerSheet(title: String, initialUrl: String, onDismiss: () -> Unit, onSaved: () -> Unit, scanFirst: Boolean = false) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    KompaktSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 20.dp))
             ServerForm(initialUrl = initialUrl, onSaved = onSaved, scanFirst = scanFirst)

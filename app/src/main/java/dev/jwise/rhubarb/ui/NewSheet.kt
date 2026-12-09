@@ -93,7 +93,7 @@ fun NewSheet(
     }
     LaunchedEffect(browse) { if (browse != null) home = runCatching { browse("~").first }.getOrNull() }
 
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
+    KompaktSheet(onDismissRequest = { if (!busy) onDismiss() }) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
             if (browsing && browse != null) {
                 FolderBrowser(
