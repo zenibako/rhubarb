@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -136,15 +137,14 @@ fun KeyBar(
     compose: Boolean, onKeyboard: () -> Unit, onCompose: () -> Unit, onPaste: () -> Unit,
 ) {
     var more by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Kompakt: a flat, full-width row under a 1 dp rule, no floating pill and no margins, so the
+    // pane keeps the room (nine 38 dp keys fit the 360 dp screen).
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = Ink)
         AnimatedVisibility(visible = more, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            ) {
+            Column(Modifier.fillMaxWidth()) {
                 FlowRow(
-                    Modifier.padding(12.dp),
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -167,13 +167,11 @@ fun KeyBar(
                     AssistChip(onClick = { onCompose(); more = false }, label = { Text(if (compose) "Close compose" else "Compose") },
                         leadingIcon = { Icon(if (compose) Sym.EditOff else Sym.Edit, null, Modifier.size(18.dp)) })
                 }
+                DashedDivider(start = 0.dp)
             }
         }
-        HorizontalFloatingToolbar(
-            expanded = true,
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
-        ) {
-            IconButton(onClick = { onKey(ESC) }, modifier = Modifier.size(40.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onKey(ESC) }, modifier = Modifier.size(KeyW, KeyH)) {
                 Text("esc", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             }
             CtrlKey(mods, onKey)
@@ -211,7 +209,7 @@ private fun CtrlKey(mods: KeyMods, onKey: (String) -> Unit) {
     }
     Box {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(bg)
+            Modifier.size(KeyW, KeyH).clip(CircleShape).background(bg)
                 .combinedClickable(
                     onClickLabel = "Ctrl for the next key",
                     onLongClickLabel = "Ctrl shortcuts",
@@ -238,7 +236,7 @@ private fun RepeatKey(icon: ImageVector, label: String, onPress: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     Box(
-        Modifier.size(40.dp).clip(CircleShape)
+        Modifier.size(KeyW, KeyH).clip(CircleShape)
             .background(if (pressed) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
@@ -261,7 +259,7 @@ private fun RepeatKey(icon: ImageVector, label: String, onPress: () -> Unit) {
 private fun HoldKey(icon: ImageVector, label: String, onClick: () -> Unit, onLongClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Box(
-        Modifier.size(40.dp).clip(CircleShape).combinedClickable(
+        Modifier.size(KeyW, KeyH).clip(CircleShape).combinedClickable(
             onClick = onClick,
             onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
         ),
@@ -272,5 +270,8 @@ private fun HoldKey(icon: ImageVector, label: String, onClick: () -> Unit, onLon
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Key(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp), shapes = androidx.compose.material3.IconButtonDefaults.shapes()) { Icon(icon, contentDescription = label) }
+    IconButton(onClick = onClick, modifier = Modifier.size(KeyW, KeyH), shapes = androidx.compose.material3.IconButtonDefaults.shapes()) { Icon(icon, contentDescription = label) }
 }
+
+private val KeyW = 38.dp
+private val KeyH = 40.dp

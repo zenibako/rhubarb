@@ -3,6 +3,7 @@ package dev.jwise.rhubarb.ui
 import android.view.KeyEvent
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -141,7 +142,9 @@ fun SnapshotPane(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val rows = (constraints.maxHeight / rowPx).coerceAtLeast(1)
-        Column {
+        // Whole rows, pinned to the bottom: the leftover part of a row becomes a small margin under
+        // the top bar's rule (so the first line doesn't touch it), not a gap above the keys.
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             if (loaded < 0 && lines.isEmpty()) {
                 Text("Reading the pane…", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }

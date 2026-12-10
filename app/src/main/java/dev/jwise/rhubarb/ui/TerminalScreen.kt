@@ -655,7 +655,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                 val stop = input.isEmpty() && claude?.working == true
                 androidx.compose.material3.TextField(
                     value = input, onValueChange = { input = it },
-                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 0.dp, bottom = 4.dp)
                         .focusRequester(messageFocus),
                     placeholder = { Text(when { prog.agent -> "Message ${prog.name}"; else -> "Type a command" }) },
                     textStyle = MaterialTheme.typography.bodyLarge,
