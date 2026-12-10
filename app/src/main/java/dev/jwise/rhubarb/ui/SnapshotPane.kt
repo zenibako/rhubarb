@@ -134,11 +134,15 @@ fun SnapshotPane(
         onDispose { VolumeKeys.handler = null }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        // As many whole rows as fit at the chosen size, then each row stretched by a pixel or two
-        // so they fill the pane exactly: no part-row gap at the top or bottom, and no line cut.
+    // A little air above the key bar's rule, and a sliver under the top bar.
+    BoxWithConstraints(modifier.fillMaxSize().padding(top = 2.dp, bottom = 6.dp)) {
+        // As many whole rows as fit at the chosen size, each stretched by a pixel or so to fill
+        // the pane; of that count and one fewer, take the one that leaves the least spare. What
+        // spare is left goes at the bottom, above the key bar, never as a band under the top bar.
         val baseRow = with(density) { (textSize * 1.2f).sp.toPx() }.roundToInt().coerceAtLeast(1)
-        val rows = (constraints.maxHeight / baseRow).coerceAtLeast(1)
+        val most = (constraints.maxHeight / baseRow).coerceAtLeast(1)
+        val rows = listOf(most, most - 1).filter { it >= 1 }
+            .minBy { constraints.maxHeight - it * (constraints.maxHeight / it) }
         val rowPx = (constraints.maxHeight / rows).coerceAtLeast(1)
         rowRef[0] = rowPx
         val mono = TextStyle(
@@ -149,7 +153,7 @@ fun SnapshotPane(
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
             color = Ink,
         )
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Top) {
             if (loaded < 0 && lines.isEmpty()) {
                 Text("Reading the pane…", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
@@ -164,7 +168,7 @@ fun SnapshotPane(
                         itemsIndexed(lines) { _, line ->
                             Text(
                                 linkify(line.ifEmpty { " " }),
-                                Modifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp).snapToRows(rowPx),
+                                Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp).snapToRows(rowPx),
                                 style = mono,
                             )
                         }
@@ -181,7 +185,7 @@ fun SnapshotPane(
                             (vis.first().index.toFloat() / n).coerceIn(0f, 1f - len) to len
                         }
                     },
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 2.dp, top = 2.dp, bottom = 2.dp),
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
                 )
             }
         }

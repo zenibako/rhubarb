@@ -146,35 +146,39 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
 
             // The Kompakt edition is always black on white, so Theme and Dynamic color are gone.
             SectionHeader("Appearance")
-            GroupItem(0, 1,
-                leading = { Icon(Sym.Terminal, null) },
-                headline = { Text("Terminal colors") },
-                supporting = { Text("App keeps it black on white; Mac uses the Mac's theme") })
-            ChoiceRow(listOf(TerminalColors.App to "App", TerminalColors.Mac to "Mac"), termColors) { st.setTerminalColors(it) }
+            Column { // one block, so a page never splits the row from its buttons
+                GroupItem(0, 1,
+                    leading = { Icon(Sym.Terminal, null) },
+                    headline = { Text("Terminal colors") },
+                    supporting = { Text("App is black on white") })
+                ChoiceRow(listOf(TerminalColors.App to "App", TerminalColors.Mac to "Mac"), termColors) { st.setTerminalColors(it) }
+            }
 
             SectionHeader("Agents")
-            FlagItem(0, 3, st.chatView, Sym.Chat, "Chat view (experimental)", "Show Claude Code and Codex as a conversation")
+            FlagItem(0, 3, st.chatView, Sym.Chat, "Chat view", "Agents as chat (beta)")
             FlagItem(1, 3, st.answerButtons, Sym.TouchApp, "Answer buttons", "Tap to answer prompts")
-            FlagItem(2, 3, st.claudeBar, Sym.Tune, "Agent controls", "Mode, model and commands")
+            FlagItem(2, 3, st.claudeBar, Sym.Tune, "Agent controls", "Model and mode keys")
 
             SectionHeader("Terminal")
             val renderer by st.renderer.collectAsState()
             val fitToPhone by st.fitToPhone.collectAsState()
             FlagItem(0, 6, st.messageBox, Sym.Edit, "Message box", "Type with autocorrect")
-            FlagItem(1, 6, st.tapToType, Sym.Keyboard, "Tap to type", "Tapping the terminal opens the keyboard")
+            FlagItem(1, 6, st.tapToType, Sym.Keyboard, "Tap to type", "Tap for the keyboard")
             GroupItem(2, 6,
                 leading = { Icon(Sym.PhoneAndroid, null) },
                 headline = { Text("Fit to phone") },
                 supporting = { Text("Resize panes while open") },
                 trailing = { Switch(fitToPhone, onCheckedChange = { st.setFitToPhone(it) }) })
-            FlagItem(3, 6, st.programClipboard, Sym.ContentCopy, "Clipboard", "Let programs copy to this phone")
+            FlagItem(3, 6, st.programClipboard, Sym.ContentCopy, "Clipboard", "Let programs copy")
             FlagItem(4, 6, st.bellVibrate, Sym.Vibration, "Bell", "Vibrate")
-            GroupItem(5, 6,
-                leading = { Icon(Sym.Code, null) },
-                headline = { Text("Renderer") },
-                supporting = { Text("Snapshot suits E Ink; the others stream") })
-            ChoiceRow(listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty",
-                dev.jwise.rhubarb.Renderer.Xterm to "xterm.js"), renderer) { st.setRenderer(it) }
+            Column {
+                GroupItem(5, 6,
+                    leading = { Icon(Sym.Code, null) },
+                    headline = { Text("Renderer") },
+                    supporting = { Text("Snapshot suits E Ink") })
+                ChoiceRow(listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty",
+                    dev.jwise.rhubarb.Renderer.Xterm to "xterm.js"), renderer) { st.setRenderer(it) }
+            }
 
             SectionHeader("Server")
             val info = serverInfo

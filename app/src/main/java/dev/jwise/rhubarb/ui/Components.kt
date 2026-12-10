@@ -24,6 +24,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.CompositionLocalProvider
@@ -112,7 +113,7 @@ fun GroupItem(
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text, style = MaterialTheme.typography.titleSmall, color = Ink,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        modifier = modifier.layoutId(KeepWithNext).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 

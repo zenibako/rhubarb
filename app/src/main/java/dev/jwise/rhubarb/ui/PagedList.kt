@@ -63,6 +63,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.jwise.rhubarb.R
@@ -204,7 +206,10 @@ fun PagedScrollColumn(
         val target = if (direction > 0) {
             // The first child that runs past the bottom becomes the top one.
             val t = tops.tops; val b = tops.bottoms
-            t.indices.firstOrNull { b[it] > v + viewport && t[it] > v }?.let { t[it] } ?: (v + viewport)
+            val i = t.indices.firstOrNull { b[it] > v + viewport && t[it] > v }
+            // A heading at the foot of the page moves over with the row it heads.
+            if (i == null) v + viewport
+            else if (i > 0 && tops.keep[i - 1] && t[i - 1] > v) t[i - 1] else t[i]
         } else {
             // The earliest child top that still lets the current top child stay on screen.
             tops.tops.firstOrNull { it >= v - viewport && it < v } ?: (v - viewport)
@@ -216,7 +221,19 @@ fun PagedScrollColumn(
         androidx.compose.ui.layout.Layout(
             content,
             Modifier.padding(end = if (bar) ScrollbarWidth else 0.dp).onSizeChanged { viewport = it.height }
-                .pageOnDrag(scrollable) { page(it) }.verticalScroll(state, enabled = false),
+                .pageOnDrag(scrollable) { page(it) }
+                // Blank out a row cut by the bottom edge (and a heading left alone above it):
+                // a page shows whole rows only, as MMD's lists do.
+                .drawWithContent {
+                    drawContent()
+                    val v = state.value; val t = tops.tops; val b = tops.bottoms
+                    if (v >= state.maxValue || b.isEmpty()) return@drawWithContent
+                    var last = b.indices.lastOrNull { b[it] <= v + size.height && t[it] >= v } ?: return@drawWithContent
+                    if (tops.keep[last] && last > 0 && t[last - 1] >= v) last--
+                    val cut = (b[last] - v).toFloat()
+                    if (cut < size.height) drawRect(Paper, Offset(0f, cut), Size(size.width, size.height - cut))
+                }
+                .verticalScroll(state, enabled = false),
         ) { measurables, c ->
             val ps = measurables.map { it.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
             val h = ps.sumOf { it.height }
@@ -225,6 +242,7 @@ fun PagedScrollColumn(
             var y = 0
             ps.forEachIndexed { i, p -> t[i] = y; y += p.height; bt[i] = y }
             tops.tops = t; tops.bottoms = bt
+            tops.keep = BooleanArray(ps.size) { measurables[it].layoutId == KeepWithNext }
             layout(w, h.coerceAtLeast(c.minHeight)) {
                 var yy = 0
                 ps.forEach { it.placeRelative(0, yy); yy += it.height }
@@ -245,7 +263,10 @@ fun PagedScrollColumn(
     }
 }
 
-private class IntArrayRef { var tops = IntArray(0); var bottoms = IntArray(0) }
+private class IntArrayRef { var tops = IntArray(0); var bottoms = IntArray(0); var keep = BooleanArray(0) }
+
+/** Layout id for a [PagedScrollColumn] child (a section heading) that must not end a page. */
+const val KeepWithNext = "keepWithNext"
 
 /**
  * A 4 dp position strip for reading panes (the terminal), drawn over the right edge: no
