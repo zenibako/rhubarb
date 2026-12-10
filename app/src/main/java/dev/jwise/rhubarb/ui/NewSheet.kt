@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,7 +130,7 @@ fun NewSheet(
                     trailingContent = { if (browse != null) Text("Change", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) },
                 )
             }
-            Text("Start with", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+            Text("Start with", style = MaterialTheme.typography.labelLarge, modifier = Modifier.layoutId(KeepWithNext).padding(top = 8.dp, bottom = 2.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 starters.forEachIndexed { i, s ->
                     FilterChip(

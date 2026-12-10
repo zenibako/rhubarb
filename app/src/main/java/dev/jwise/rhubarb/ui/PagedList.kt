@@ -136,13 +136,15 @@ fun PagedColumn(
             val cut = visible.firstOrNull { it.offset + it.size > info.viewportEndOffset }
             // A row taller than the screen is read a screen at a time instead of skipped.
             if (cut != null && cut.index == first.index) { state.scrollBy(viewport * 0.85f); return }
-            state.scrollToItem(cut?.index ?: (visible.last().index + 1))
+            state.scrollToItem(nextLazyStart(info) ?: (visible.last().index + 1))
         } else {
             // Back a screen, then line the top up with the start of a row (unless that row is
-            // taller than the screen, which is then read a screen at a time).
+            // taller than the screen, which is then read a screen at a time). Never back onto
+            // the row the page started from: then take the row above whole instead.
+            val start = first.index
             state.scrollBy(-(viewport * 0.85f))
             state.layoutInfo.visibleItemsInfo.firstOrNull()?.let { f ->
-                if (f.offset < 0 && f.size <= viewport) state.scrollToItem(f.index + 1)
+                if (f.offset < 0 && f.size <= viewport) state.scrollToItem(if (f.index + 1 < start) f.index + 1 else f.index)
             }
         }
     }
@@ -159,6 +161,23 @@ fun PagedColumn(
                 .pageOnDrag(scrollable) { page(it) },
             state = state, contentPadding = contentPadding, reverseLayout = reverseLayout,
             verticalArrangement = verticalArrangement, userScrollEnabled = false, content = content,
+        )
+        // Blank the row cut by the bottom edge (and a heading left above it), taps and all, as
+        // PagedScrollColumn does: it is the next page's first row.
+        if (!reverseLayout) Box(
+            Modifier.matchParentSize().padding(end = if (bar) ScrollbarWidth else 0.dp)
+                .layout { m, c ->
+                    val info = state.layoutInfo
+                    val next = nextLazyStart(info)
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == next }
+                    val cut = item?.let { (it.offset - info.viewportStartOffset).coerceIn(0, c.maxHeight) } ?: c.maxHeight
+                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, c.maxHeight - cut))
+                    layout(c.maxWidth, c.maxHeight) { p.place(0, cut) }
+                }
+                .background(Paper)
+                .clearAndSetSemantics {}
+                .pageOnDrag(scrollable) { page(it) }
+                .pointerInput(Unit) { detectTapGestures { } },
         )
         if (bar) Row(Modifier.matchParentSize()) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); PillScrollbar(
             atStart = if (reverseLayout) !state.canScrollForward else !state.canScrollBackward,
@@ -187,15 +206,39 @@ fun PagedColumn(
 /** The scrollbar column: 20 dp chevrons over a 6 dp pill, 4 dp either side. */
 private val ScrollbarWidth = 28.dp
 
+/**
+ * The item the next page starts on: the first one not wholly on screen, or the heading
+ * ([KeepWithNext] content type) just above it. Null when that is the top item (taller than
+ * the screen, so it is paged through) or nothing is cut.
+ */
+private fun nextLazyStart(info: androidx.compose.foundation.lazy.LazyListLayoutInfo): Int? {
+    val visible = info.visibleItemsInfo
+    val first = visible.firstOrNull() ?: return null
+    val cut = visible.firstOrNull { it.offset + it.size > info.viewportEndOffset } ?: return null
+    if (cut.index == first.index) return null
+    val above = visible.firstOrNull { it.index == cut.index - 1 }
+    return if (above != null && above.index != first.index && above.contentType == KeepWithNext) above.index else cut.index
+}
+
 /** (start, length) of the visible part of a list, as fractions of the whole. */
 private fun listFraction(state: LazyListState, reverse: Boolean): Pair<Float, Float> {
-    val info = state.layoutInfo
+    val (start, len) = lazyFraction(state.layoutInfo)
+    return (if (reverse) 1f - len - start else start) to len
+}
+
+/**
+ * (start, length) of what is on screen, counting part-visible items by the part shown, so a
+ * long item paged through still moves the bar.
+ */
+internal fun lazyFraction(info: androidx.compose.foundation.lazy.LazyListLayoutInfo, minLen: Float = 0.05f): Pair<Float, Float> {
     val n = info.totalItemsCount.coerceAtLeast(1)
     val visible = info.visibleItemsInfo
     if (visible.isEmpty()) return 0f to 1f
-    val len = (visible.size.toFloat() / n).coerceIn(0.05f, 1f)
-    val start = (visible.first().index.toFloat() / n).coerceIn(0f, 1f - len)
-    return (if (reverse) 1f - len - start else start) to len
+    val f = visible.first(); val l = visible.last()
+    val from = f.index + (info.viewportStartOffset - f.offset).coerceIn(0, f.size).toFloat() / f.size.coerceAtLeast(1)
+    val to = l.index + (info.viewportEndOffset - l.offset).coerceIn(0, l.size).toFloat() / l.size.coerceAtLeast(1)
+    val len = ((to - from) / n).coerceIn(minLen, 1f)
+    return (from / n).coerceIn(0f, 1f - len) to len
 }
 
 /**
@@ -219,8 +262,8 @@ fun PagedScrollColumn(
         val target = if (direction > 0) {
             tops.nextStart(v, viewport) ?: state.maxValue
         } else {
-            // The earliest child top that still lets the current top child stay on screen.
-            tops.tops.firstOrNull { it >= v - viewport && it < v } ?: (v - viewport)
+            // The page before, as paging forward from the top would have made it.
+            tops.starts(viewport).lastOrNull { it < v } ?: 0
         }
         state.scrollTo(target.coerceIn(0, state.maxValue))
     }
@@ -243,8 +286,7 @@ fun PagedScrollColumn(
             tops.keepPrev = BooleanArray(ps.size) { measurables[it].layoutId == KeepWithPrevious }
             // Room below the content so the last page can start on a row top too, instead of
             // lining up with the end and showing rows from the page before again.
-            var lastStart = 0
-            if (viewport > 0) while (true) { lastStart = tops.nextStart(lastStart, viewport) ?: break }
+            val lastStart = if (viewport > 0) tops.starts(viewport).last() else 0
             val total = if (viewport > 0) maxOf(h, lastStart + viewport) else h
             layout(w, total.coerceAtLeast(c.minHeight)) {
                 var yy = 0
@@ -280,7 +322,7 @@ fun PagedScrollColumn(
             // A jump lands on the top of the row there, so no row is cut at the top.
             onJump = { f -> scope.launch {
                 val to = (f * state.maxValue).toInt()
-                state.scrollTo(tops.tops.lastOrNull { it <= to } ?: 0)
+                state.scrollTo(tops.starts(viewport).lastOrNull { it <= to } ?: 0)
             } },
         ) }
     }
@@ -297,10 +339,21 @@ private class IntArrayRef {
      */
     fun nextStart(v: Int, viewport: Int): Int? {
         val t = tops; val b = bottoms
+        // A child taller than the screen is read a screen at a time before moving on.
+        val cur = t.indices.firstOrNull { t[it] <= v && b[it] > v }
+        if (cur != null && b[cur] > v + viewport) return v + viewport
         var i = t.indices.firstOrNull { b[it] > v + viewport && t[it] > v }
             ?: return if (b.any { it > v + viewport }) v + viewport else null
         while (i > 0 && t[i - 1] > v && (keepNext[i - 1] || keepPrev[i])) i--
         return t[i]
+    }
+
+    /** Every page start, paging forward from the top: the one sequence both directions use. */
+    fun starts(viewport: Int): List<Int> {
+        val out = mutableListOf(0)
+        if (viewport <= 0) return out
+        while (out.size < 10_000) out += nextStart(out.last(), viewport)?.takeIf { it > out.last() } ?: break
+        return out
     }
 }
 

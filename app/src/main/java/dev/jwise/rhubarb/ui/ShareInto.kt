@@ -106,7 +106,7 @@ fun ShareTargetSheet(share: IncomingShare, onPick: (sessionId: String, blockId: 
                         b?.let { w to it }
                     }
                     if (tabs.isEmpty()) return@forEach
-                    item(key = "h:" + s.sessionId) {
+                    item(key = "h:" + s.sessionId, contentType = KeepWithNext) {
                         Text(
                             s.label.ifBlank { "Session" }, style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,

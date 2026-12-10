@@ -40,6 +40,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
@@ -68,7 +71,9 @@ fun KompaktTopBar(
     titleClickLabel: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().background(Paper).statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(Paper)
+        .onGloballyPositioned { TopBarBottom.intValue = it.boundsInWindow().bottom.toInt() }
+        .statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = Kompakt.BarHeight), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
                 Box(Modifier.padding(start = 6.dp).width(54.dp)) {
@@ -95,6 +100,18 @@ fun KompaktTopBar(
         }
         HorizontalDivider(thickness = Kompakt.BarRule, color = Ink)
     }
+}
+
+/** Where the last top bar drawn ends, in window pixels (it grows with large system text). */
+private val TopBarBottom = androidx.compose.runtime.mutableIntStateOf(0)
+
+/** How far sheets and menus keep down: below the top bar's rule, as measured, or its nominal height. */
+@Composable
+private fun belowTopBar(): androidx.compose.ui.unit.Dp {
+    val nominal = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+        Kompakt.BarHeight + Kompakt.BarRule
+    val measured = with(androidx.compose.ui.platform.LocalDensity.current) { TopBarBottom.intValue.toDp() }
+    return androidx.compose.ui.unit.max(nominal, measured)
 }
 
 /** Bottom bar: a 3 dp rule, then evenly spread icon buttons. */
@@ -167,7 +184,7 @@ fun KompaktMenu(
         Box(
             Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismissRequest)
                 // Sheets stop under the top bar's rule, so they never cut through its title.
-                .statusBarsPadding().padding(top = Kompakt.BarHeight + Kompakt.BarRule),
+                .padding(top = belowTopBar()),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
@@ -225,7 +242,7 @@ fun KompaktSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.
         }
         Box(
             Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismissRequest)
-                .statusBarsPadding().padding(top = Kompakt.BarHeight + Kompakt.BarRule)
+                .padding(top = belowTopBar())
                 .imePadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {

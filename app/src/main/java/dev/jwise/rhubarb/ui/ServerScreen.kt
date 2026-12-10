@@ -145,7 +145,8 @@ private fun Step(n: Int, title: String, detail: String) {
 @Composable
 fun AddServerSheet(title: String, initialUrl: String, onDismiss: () -> Unit, onSaved: () -> Unit, scanFirst: Boolean = false) {
     KompaktSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+        // Scrolls when the keyboard leaves too little room, so Connect stays reachable.
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 20.dp))
             ServerForm(initialUrl = initialUrl, onSaved = onSaved, scanFirst = scanFirst)
         }

@@ -176,15 +176,8 @@ fun SnapshotPane(
                 }
                 // Where this page sits in the scrollback: a thin strip at the right edge.
                 ThinScrollbar(
-                    fraction = {
-                        val info = list.layoutInfo
-                        val n = info.totalItemsCount.coerceAtLeast(1)
-                        val vis = info.visibleItemsInfo
-                        if (vis.isEmpty()) 0f to 1f else {
-                            val len = (vis.size.toFloat() / n).coerceIn(0.03f, 1f)
-                            (vis.first().index.toFloat() / n).coerceIn(0f, 1f - len) to len
-                        }
-                    },
+                    // By the part of each line shown, so a long wrapped line paged through moves it.
+                    fraction = { lazyFraction(list.layoutInfo, minLen = 0.03f) },
                     modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
                 )
             }

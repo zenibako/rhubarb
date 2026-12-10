@@ -316,7 +316,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                 }
 
                 if (boardOn) for ((group, list) in groups) {
-                    item(key = "g:$group") { SectionHeader("$group · ${list.size}") }
+                    item(key = "g:$group", contentType = KeepWithNext) { SectionHeader("$group · ${list.size}") }
                     itemsIndexed(list, key = { _, p -> "b:$group:" + p.blockId }) { _, p ->
                         val cardGroup = groupOf(p)
                         val clearable = cardGroup == "Finished" || cardGroup == "Failed"
@@ -387,7 +387,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                     }
                 }
                 if (!boardOn && attention.isNotEmpty()) {
-                    item { SectionHeader("Needs you") }
+                    item(contentType = KeepWithNext) { SectionHeader("Needs you") }
                     itemsIndexed(attention, key = { _, p -> "a" + p.blockId }) { _, p ->
                         val l = live[p.blockId]; val top = l?.top; val prog = programOf(l)
                         Card(
