@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -118,7 +119,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
             }
             if (hosts.any { (_, u) -> !isCurrentHost(u) }) {
                 Text("Hold a host to forget it", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.layoutId(KeepWithPrevious).padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
             }
 
             SectionHeader("Notifications")

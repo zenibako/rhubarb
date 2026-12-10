@@ -204,12 +204,7 @@ fun PagedScrollColumn(
     fun page(direction: Int) = scope.launch {
         val v = state.value
         val target = if (direction > 0) {
-            // The first child that runs past the bottom becomes the top one.
-            val t = tops.tops; val b = tops.bottoms
-            val i = t.indices.firstOrNull { b[it] > v + viewport && t[it] > v }
-            // A heading at the foot of the page moves over with the row it heads.
-            if (i == null) v + viewport
-            else if (i > 0 && tops.keep[i - 1] && t[i - 1] > v) t[i - 1] else t[i]
+            tops.nextStart(v, viewport) ?: state.maxValue
         } else {
             // The earliest child top that still lets the current top child stay on screen.
             tops.tops.firstOrNull { it >= v - viewport && it < v } ?: (v - viewport)
@@ -226,12 +221,10 @@ fun PagedScrollColumn(
                 // a page shows whole rows only, as MMD's lists do.
                 .drawWithContent {
                     drawContent()
-                    val v = state.value; val t = tops.tops; val b = tops.bottoms
-                    if (v >= state.maxValue || b.isEmpty()) return@drawWithContent
-                    var last = b.indices.lastOrNull { b[it] <= v + size.height && t[it] >= v } ?: return@drawWithContent
-                    if (tops.keep[last] && last > 0 && t[last - 1] >= v) last--
-                    val cut = (b[last] - v).toFloat()
-                    if (cut < size.height) drawRect(Paper, Offset(0f, cut), Size(size.width, size.height - cut))
+                    // Everything from where the next page starts is blanked on this one.
+                    val v = state.value
+                    val cut = ((tops.nextStart(v, size.height.toInt()) ?: return@drawWithContent) - v).toFloat()
+                    if (cut > 0f && cut < size.height) drawRect(Paper, Offset(0f, cut), Size(size.width, size.height - cut))
                 }
                 .verticalScroll(state, enabled = false),
         ) { measurables, c ->
@@ -242,8 +235,14 @@ fun PagedScrollColumn(
             var y = 0
             ps.forEachIndexed { i, p -> t[i] = y; y += p.height; bt[i] = y }
             tops.tops = t; tops.bottoms = bt
-            tops.keep = BooleanArray(ps.size) { measurables[it].layoutId == KeepWithNext }
-            layout(w, h.coerceAtLeast(c.minHeight)) {
+            tops.keepNext = BooleanArray(ps.size) { measurables[it].layoutId == KeepWithNext }
+            tops.keepPrev = BooleanArray(ps.size) { measurables[it].layoutId == KeepWithPrevious }
+            // Room below the content so the last page can start on a row top too, instead of
+            // lining up with the end and showing rows from the page before again.
+            var lastStart = 0
+            if (viewport > 0) while (true) { lastStart = tops.nextStart(lastStart, viewport) ?: break }
+            val total = if (viewport > 0) maxOf(h, lastStart + viewport) else h
+            layout(w, total.coerceAtLeast(c.minHeight)) {
                 var yy = 0
                 ps.forEach { it.placeRelative(0, yy); yy += it.height }
             }
@@ -258,15 +257,38 @@ fun PagedScrollColumn(
             },
             onPage = { page(it) },
             onEnd = { toEnd -> scope.launch { state.scrollTo(if (toEnd) state.maxValue else 0) } },
-            onJump = { f -> scope.launch { state.scrollTo((f * state.maxValue).toInt()) } },
+            // A jump lands on the top of the row there, so no row is cut at the top.
+            onJump = { f -> scope.launch {
+                val to = (f * state.maxValue).toInt()
+                state.scrollTo(tops.tops.lastOrNull { it <= to } ?: 0)
+            } },
         ) }
     }
 }
 
-private class IntArrayRef { var tops = IntArray(0); var bottoms = IntArray(0); var keep = BooleanArray(0) }
+private class IntArrayRef {
+    var tops = IntArray(0); var bottoms = IntArray(0)
+    var keepNext = BooleanArray(0); var keepPrev = BooleanArray(0)
+
+    /**
+     * Where the page after the one starting at [v] starts: the top of the first child that
+     * doesn't fit, moved back over headings ([KeepWithNext]) and notes ([KeepWithPrevious])
+     * that must stay with their neighbour. Null when everything from [v] on fits.
+     */
+    fun nextStart(v: Int, viewport: Int): Int? {
+        val t = tops; val b = bottoms
+        var i = t.indices.firstOrNull { b[it] > v + viewport && t[it] > v }
+            ?: return if (b.any { it > v + viewport }) v + viewport else null
+        while (i > 0 && t[i - 1] > v && (keepNext[i - 1] || keepPrev[i])) i--
+        return t[i]
+    }
+}
 
 /** Layout id for a [PagedScrollColumn] child (a section heading) that must not end a page. */
 const val KeepWithNext = "keepWithNext"
+
+/** Layout id for a [PagedScrollColumn] child (a note under a list) that must not start a page. */
+const val KeepWithPrevious = "keepWithPrevious"
 
 /**
  * A 4 dp position strip for reading panes (the terminal), drawn over the right edge: no
