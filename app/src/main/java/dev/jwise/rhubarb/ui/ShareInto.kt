@@ -87,7 +87,7 @@ fun ShareTargetSheet(share: IncomingShare, onPick: (sessionId: String, blockId: 
     val live = hub?.live?.collectAsState()?.value.orEmpty()
     KompaktSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding()) {
-            Text("Send to a tab", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+            Text("Send to a tab", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
             Text(
                 share.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -96,17 +96,17 @@ fun ShareTargetSheet(share: IncomingShare, onPick: (sessionId: String, blockId: 
             if (sessions.isEmpty()) {
                 Text(
                     if (hub == null) "Not connected to Rex." else "No sessions yet. Start one first.",
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(16.dp),
                 )
             }
-            LazyColumn(Modifier.fillMaxWidth()) {
+            PagedColumn(Modifier.fillMaxWidth()) {
                 sessions.forEach { s ->
                     val tabs = s.windows.mapNotNull { w ->
                         val b = w.blocks.firstOrNull { it.blockId == w.focusedBlockId } ?: w.blocks.firstOrNull()
                         b?.let { w to it }
                     }
                     if (tabs.isEmpty()) return@forEach
-                    item(key = "h:" + s.sessionId) {
+                    item(key = "h:" + s.sessionId, contentType = KeepWithNext) {
                         Text(
                             s.label.ifBlank { "Session" }, style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,

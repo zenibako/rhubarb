@@ -3,6 +3,7 @@ package dev.jwise.rhubarb.ui
 import android.view.KeyEvent
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -117,21 +118,15 @@ fun SnapshotPane(
     }
 
     val density = LocalDensity.current
-    val rowPx = with(density) { (textSize * 1.2f).sp.toPx() }.roundToInt().coerceAtLeast(1)
-    val mono = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = textSize.sp,
-        lineHeight = with(density) { rowPx.toSp() },
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-        color = Ink,
-    )
+    /** The row height in use, once the pane has been measured (for the volume keys). */
+    val rowRef = remember { intArrayOf(1) }
 
-    DisposableEffect(list, rowPx, active) {
+    DisposableEffect(list, active) {
         if (!active) return@DisposableEffect onDispose {}
         VolumeKeys.handler = { direction ->
             scope.launch {
                 // A page is the visible rows less one, so the last line stays for context.
+                val rowPx = rowRef[0]
                 val rows = list.layoutInfo.viewportSize.height / rowPx
                 list.scrollBy(direction * (rows - 1).coerceAtLeast(1) * rowPx.toFloat())
             }
@@ -139,24 +134,52 @@ fun SnapshotPane(
         onDispose { VolumeKeys.handler = null }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val rows = (constraints.maxHeight / rowPx).coerceAtLeast(1)
-        Column {
+    // A little air above the key bar's rule, and a sliver under the top bar.
+    BoxWithConstraints(modifier.fillMaxSize().padding(top = 2.dp, bottom = 6.dp)) {
+        // As many whole rows as fit at the chosen size, each stretched by a pixel or so to fill
+        // the pane; of that count and one fewer, take the one that leaves the least spare. What
+        // spare is left goes at the bottom, above the key bar, never as a band under the top bar.
+        val baseRow = with(density) { (textSize * 1.2f).sp.toPx() }.roundToInt().coerceAtLeast(1)
+        val most = (constraints.maxHeight / baseRow).coerceAtLeast(1)
+        val rows = listOf(most, most - 1).filter { it >= 1 }
+            .minBy { constraints.maxHeight - it * (constraints.maxHeight / it) }
+        val rowPx = (constraints.maxHeight / rows).coerceAtLeast(1)
+        rowRef[0] = rowPx
+        val mono = TextStyle(
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            fontSize = textSize.sp,
+            lineHeight = with(density) { rowPx.toSp() },
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            color = Ink,
+        )
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Top) {
             if (loaded < 0 && lines.isEmpty()) {
                 Text("Reading the pane…", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
-            SelectionContainer {
-                LazyColumn(Modifier.fillMaxWidth().height(with(density) { (rows * rowPx).toDp() })
-                    // Links take their own taps first; what is left over opens the keyboard.
-                    .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }, state = list) {
-                    itemsIndexed(lines) { _, line ->
-                        Text(
-                            linkify(line.ifEmpty { " " }),
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp).snapToRows(rowPx),
-                            style = mono,
-                        )
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(with(density) { (rows * rowPx).toDp() })) {
+                SelectionContainer {
+                    LazyColumn(Modifier.fillMaxSize()
+                        // Links take their own taps first; what is left over opens the keyboard.
+                        .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }
+                        // No smooth scrolling: a swipe turns a page of whole rows, as the volume keys do.
+                        .pageOnDrag(true, key = rows * 100_000 + rowPx) { d -> scope.launch { list.scrollBy(d * (rows - 1).coerceAtLeast(1) * rowPx.toFloat()) } },
+                        state = list, userScrollEnabled = false) {
+                        itemsIndexed(lines) { _, line ->
+                            Text(
+                                linkify(line.ifEmpty { " " }),
+                                Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp).snapToRows(rowPx),
+                                style = mono,
+                            )
+                        }
                     }
                 }
+                // Where this page sits in the scrollback: a thin strip at the right edge.
+                ThinScrollbar(
+                    // By the part of each line shown, so a long wrapped line paged through moves it.
+                    fraction = { lazyFraction(list.layoutInfo, minLen = 0.03f) },
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
+                )
             }
         }
     }

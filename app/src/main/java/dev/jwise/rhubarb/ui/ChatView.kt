@@ -115,9 +115,12 @@ fun ChatView(
             }
             return@Box
         }
-        LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
+        // A conversation pages like the stock Messages app: no scrollbar, one swipe per page.
+        // Paging is programmatic (no drag interaction), so decide following here.
+        PagedColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, scrollbar = false,
+            onPaged = { if (restored) follow = atBottom() },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
             if (working) item(key = "working") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
                     StillLoading()
@@ -215,7 +218,7 @@ fun Markdown(text: String, modifier: Modifier = Modifier) {
         for (b in blocks) when (b) {
             is Md.Code -> Surface(color = code, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
                 Text(b.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(10.dp), softWrap = false)
+                    modifier = Modifier.horizontalScroll(rememberScrollState(), flingBehavior = NoFling).padding(10.dp), softWrap = false)
             }
             is Md.Heading -> Text(inline(b.text, code, link), fontWeight = FontWeight.SemiBold,
                 style = if (b.level <= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)

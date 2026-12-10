@@ -75,7 +75,7 @@ fun AgentStrip(profile: dev.jwise.rhubarb.agent.AgentProfile, screen: ClaudeScre
     var confirming by remember { mutableStateOf<String?>(null) }
     val isClaude = profile.effortLevels != null
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), flingBehavior = NoFling).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (screen?.working == true) AssistChip(

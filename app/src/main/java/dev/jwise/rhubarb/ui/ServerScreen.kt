@@ -69,8 +69,8 @@ fun ServerScreen(onSaved: () -> Unit) {
     // Short phones get a smaller icon and heading, so all three steps fit above the buttons.
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 800
     Scaffold { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 28.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 16.dp)) {
+            PagedScrollColumn(Modifier.weight(1f)) {
                 Spacer(Modifier.height(if (compact) 16.dp else 32.dp))
                 AppIcon(Modifier.size(if (compact) 64.dp else 80.dp))
                 Spacer(Modifier.height(if (compact) 18.dp else 24.dp))
@@ -145,7 +145,8 @@ private fun Step(n: Int, title: String, detail: String) {
 @Composable
 fun AddServerSheet(title: String, initialUrl: String, onDismiss: () -> Unit, onSaved: () -> Unit, scanFirst: Boolean = false) {
     KompaktSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+        // Scrolls when the keyboard leaves too little room, so Connect stays reachable.
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 20.dp))
             ServerForm(initialUrl = initialUrl, onSaved = onSaved, scanFirst = scanFirst)
         }

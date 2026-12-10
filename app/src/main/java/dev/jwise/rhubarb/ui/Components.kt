@@ -24,6 +24,11 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import dev.jwise.rhubarb.rex.ProgramStatus
@@ -72,32 +77,43 @@ fun GroupItem(
     /** Extra gestures on the row, inside its click handling (e.g. hold to move). */
     gestures: Modifier = Modifier,
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
-    Surface(
-        shape = groupShape(index, count),
-        color = bg,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp),
-    ) {
-        ListItem(
-            modifier = when {
+    // Kompakt: flat white rows edge to edge with a dashed divider (no rounded card groups and
+    // their 16 dp side margins); the open row gets a 3 dp bar at the start instead of a fill.
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+        // A compact row (M3's ListItem pads a two-line row to 72 dp): 8 dp top and bottom,
+        // 16 dp text inset, 12 dp between the leading icon and the text.
+        androidx.compose.foundation.layout.Row(
+            when {
                 onLongClick != null -> Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
                 onClick != null -> Modifier.clickable(onClick = onClick)
                 else -> Modifier
-            }.then(gestures),
-            colors = ListItemDefaults.colors(containerColor = bg),
-            headlineContent = headline,
-            supportingContent = supporting,
-            leadingContent = leading,
-            trailingContent = trailing,
-        )
+            }.then(gestures).then(if (selected) Modifier.drawBehind { drawRect(Ink, size = size.copy(width = 3.dp.toPx())) } else Modifier)
+                .fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leading != null) {
+                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Ink) { leading() }
+                androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+            }
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(color = Ink)) { headline() }
+                if (supporting != null)
+                    androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = Ink)) { supporting() }
+            }
+            if (trailing != null) {
+                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Ink) { trailing() }
+            }
+        }
+        if (index < count - 1) DashedDivider(start = if (leading != null) 56.dp else 16.dp)
     }
 }
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
-        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 32.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+        text, style = MaterialTheme.typography.titleSmall, color = Ink,
+        modifier = modifier.layoutId(KeepWithNext).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 

@@ -119,7 +119,7 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
             Text("Download a file", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
             val done = got
             if (done != null) {
-                Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(done.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(formatSize(done.file.length()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,7 +132,7 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
                 return@Column
             }
             fetching?.let { name ->
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Downloading $name…", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (progress > 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                     else StillLoadingBar(Modifier.fillMaxWidth())
@@ -146,22 +146,23 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onGo = { path = typed.trim().ifEmpty { "~" } }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { listing?.path?.let { p -> path = p.trimEnd('/').substringBeforeLast('/', "/").ifEmpty { "/" } } }) {
                     Icon(Sym.ArrowBack, "Up a folder")
                 }
                 IconButton(onClick = { path = "~" }) { Icon(Sym.Home, "Home folder") }
-                FilterChip(selected = showHidden, onClick = { showHidden = !showHidden }, label = { Text("Hidden files") })
+                FilterChip(selected = showHidden, onClick = { showHidden = !showHidden }, label = { Text("Hidden files") },
+                    colors = kompaktChipColors(), border = kompaktChipBorder(showHidden))
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) }
-            if (loading) StillLoadingBar(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            if (loading) StillLoadingBar(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             val l = listing
             if (l != null && l.status == "ok") {
                 val dirs = l.dirs.filter { showHidden || !it.startsWith('.') }
                 val files = l.files.filter { showHidden || !it.startsWith('.') }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                PagedColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                     items(dirs, key = { "d:$it" }) { d ->
                         ListItem(
                             headlineContent = { Text(d, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -178,11 +179,11 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
                     }
                     if (dirs.isEmpty() && files.isEmpty()) item {
                         Text("Nothing here" + if (!showHidden && (l.dirs.isNotEmpty() || l.files.isNotEmpty())) " but hidden files." else ".",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                     }
                     if (l.truncated) item {
                         Text("Some entries aren't shown. Type a path to go straight to a file.",
-                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(24.dp))
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
                     }
                 }
             }

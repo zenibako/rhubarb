@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,9 +17,6 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,13 +29,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.jwise.rhubarb.BuildConfig
 import dev.jwise.rhubarb.RexApp
 import dev.jwise.rhubarb.TerminalColors
-import dev.jwise.rhubarb.ThemeMode
 import dev.jwise.rhubarb.service.WatchService
 import kotlinx.coroutines.launch
 
@@ -49,8 +47,6 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val themeMode by st.themeMode.collectAsState()
-    val dynamic by st.dynamicColor.collectAsState()
     val termColors by st.terminalColors.collectAsState()
     val deviceLabel by st.deviceLabel.collectAsState()
     val hostLabel by st.hostLabel.collectAsState()
@@ -71,7 +67,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
             KompaktTopBar(title = "Settings", onBack = onBack)
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        PagedScrollColumn(Modifier.padding(pad).fillMaxSize()) {
             SectionHeader("Connection")
             GroupItem(0, 3, onClick = { editing = "host" },
                 leading = { Icon(Sym.Computer, null) },
@@ -81,7 +77,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 leading = { Icon(Sym.Link, null) },
                 headline = { Text("Server") },
                 supporting = { Text(app.serverUrl?.let(::displayAddress) ?: "Not set", maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) })
+                    overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis) })
             GroupItem(2, 3, onClick = { editing = "device" },
                 leading = { Icon(Sym.Badge, null) },
                 headline = { Text("Device name") },
@@ -117,13 +113,14 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                     },
                     headline = { Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     supporting = {
-                        Text(displayAddress(url), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(displayAddress(url), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis)
                     })
                 }
             }
             if (hosts.any { (_, u) -> !isCurrentHost(u) }) {
                 Text("Hold a host to forget it", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.layoutId(KeepWithPrevious).padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
             }
 
             SectionHeader("Notifications")
@@ -149,70 +146,41 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 supporting = { Text("Sent by terminal programs") },
                 trailing = { Switch(notifyPrograms, onCheckedChange = { st.setNotifyPrograms(it) }) })
 
+            // The Kompakt edition is always black on white, so Theme and Dynamic color are gone.
             SectionHeader("Appearance")
-            val dynCount = if (Build.VERSION.SDK_INT >= 31) 3 else 2
-            GroupItem(0, dynCount,
-                leading = { Icon(Sym.DarkMode, null) },
-                headline = { Text("Theme") },
-                supporting = {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        ThemeMode.entries.forEachIndexed { i, m ->
-                            SegmentedButton(
-                                selected = themeMode == m, onClick = { st.setThemeMode(m) },
-                                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-                            ) { Text(m.name) }
-                        }
-                    }
-                })
-            if (Build.VERSION.SDK_INT >= 31) {
-                GroupItem(1, dynCount,
-                    leading = { Icon(Sym.Palette, null) },
-                    headline = { Text("Dynamic color") },
-                    supporting = { Text("Match your wallpaper") },
-                    trailing = { Switch(dynamic, onCheckedChange = { st.setDynamicColor(it) }) })
+            Column { // one block, so a page never splits the row from its buttons
+                GroupItem(0, 1,
+                    leading = { Icon(Sym.Terminal, null) },
+                    headline = { Text("Terminal colors") },
+                    supporting = { Text("App is black on white") })
+                ChoiceRow(listOf(TerminalColors.App to "App", TerminalColors.Mac to "Mac"), termColors) { st.setTerminalColors(it) }
             }
-            GroupItem(dynCount - 1, dynCount,
-                leading = { Icon(Sym.Terminal, null) },
-                headline = { Text("Terminal colors") },
-                supporting = {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        listOf(TerminalColors.App to "App", TerminalColors.Mac to "Mac").forEachIndexed { i, (v, label) ->
-                            SegmentedButton(
-                                selected = termColors == v, onClick = { st.setTerminalColors(v) },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                            ) { Text(label) }
-                        }
-                    }
-                })
 
             SectionHeader("Agents")
-            FlagItem(0, 3, st.chatView, Sym.Chat, "Chat view (experimental)", "Show Claude Code and Codex as a conversation")
+            FlagItem(0, 3, st.chatView, Sym.Chat, "Chat view", "Agents as chat (beta)")
             FlagItem(1, 3, st.answerButtons, Sym.TouchApp, "Answer buttons", "Tap to answer prompts")
-            FlagItem(2, 3, st.claudeBar, Sym.Tune, "Agent controls", "Mode, model and commands")
+            FlagItem(2, 3, st.claudeBar, Sym.Tune, "Agent controls", "Model and mode keys")
 
             SectionHeader("Terminal")
             val renderer by st.renderer.collectAsState()
             val fitToPhone by st.fitToPhone.collectAsState()
             FlagItem(0, 6, st.messageBox, Sym.Edit, "Message box", "Type with autocorrect")
-            FlagItem(1, 6, st.tapToType, Sym.Keyboard, "Tap to type", "Tapping the terminal opens the keyboard")
+            FlagItem(1, 6, st.tapToType, Sym.Keyboard, "Tap to type", "Tap for the keyboard")
             GroupItem(2, 6,
                 leading = { Icon(Sym.PhoneAndroid, null) },
                 headline = { Text("Fit to phone") },
                 supporting = { Text("Resize panes while open") },
                 trailing = { Switch(fitToPhone, onCheckedChange = { st.setFitToPhone(it) }) })
-            FlagItem(3, 6, st.programClipboard, Sym.ContentCopy, "Clipboard", "Let programs copy to this phone")
+            FlagItem(3, 6, st.programClipboard, Sym.ContentCopy, "Clipboard", "Let programs copy")
             FlagItem(4, 6, st.bellVibrate, Sym.Vibration, "Bell", "Vibrate")
-            GroupItem(5, 6,
-                leading = { Icon(Sym.Code, null) },
-                headline = { Text("Renderer") },
-                supporting = {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty", dev.jwise.rhubarb.Renderer.Xterm to "xterm.js").forEachIndexed { i, (v, label) ->
-                            SegmentedButton(selected = renderer == v, onClick = { st.setRenderer(v) },
-                                shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(label) }
-                        }
-                    }
-                })
+            Column {
+                GroupItem(5, 6,
+                    leading = { Icon(Sym.Code, null) },
+                    headline = { Text("Renderer") },
+                    supporting = { Text("Snapshot suits E Ink") })
+                ChoiceRow(listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty",
+                    dev.jwise.rhubarb.Renderer.Xterm to "xterm.js"), renderer) { st.setRenderer(it) }
+            }
 
             SectionHeader("Server")
             val info = serverInfo
@@ -276,4 +244,32 @@ private fun FlagItem(index: Int, count: Int, flag: dev.jwise.rhubarb.Settings.Fl
         headline = { Text(title) },
         supporting = { Text(detail) },
         trailing = { Switch(on, onCheckedChange = { flag.set(it) }) })
+}
+
+/**
+ * A choice under a settings row, full width from the 16 dp inset (not squeezed beside the row's
+ * icon): equal outlined buttons, the chosen one filled black, labels on one line, no check mark.
+ */
+@Composable
+private fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { (v, label) ->
+            val on = v == selected
+            androidx.compose.material3.OutlinedButton(
+                onClick = { onSelect(v) },
+                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(if (on) 2.dp else 1.dp, Ink),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (on) Ink else Paper, contentColor = if (on) Paper else Ink),
+            ) {
+                Text(label, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
 }

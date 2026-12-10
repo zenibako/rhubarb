@@ -77,7 +77,7 @@ fun GhosttyPane(
             return@BoxWithConstraints
         }
         val width = if (fitToWidth) maxWidth * zoom.coerceAtLeast(1f) else maxWidth
-        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState(), flingBehavior = NoFling)) {
             TerminalCanvas(
                 snapshot = snap,
                 modifier = Modifier.width(width).fillMaxHeight(),
