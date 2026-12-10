@@ -58,6 +58,8 @@ fun SnapshotPane(
     blockId: String,
     tick: Int,
     textSize: Int,
+    /** Changes when Rex reports something new about the pane (program status, title). */
+    liveKey: Any? = null,
     onStatus: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -66,18 +68,40 @@ fun SnapshotPane(
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(blockId, tick) {
-        // Input lands a moment before the program answers; one read once it has settled.
-        if (loaded >= 0) delay(SETTLE_MS)
+    /** One read. A quiet read (not asked for) changes nothing unless the text did, and only follows
+     *  the end if you were already there, so a still screen never redraws for nothing. */
+    suspend fun read(quiet: Boolean) {
         try {
-            lines = h.paneText(sessionId, blockId).split('\n')
-            loaded = tick
+            val fresh = h.paneText(sessionId, blockId).split('\n')
+            if (quiet && fresh == lines) return
+            val atEnd = !list.canScrollForward
+            lines = fresh
             onStatus(null)
-            if (lines.isNotEmpty()) list.scrollToItem(lines.size - 1, Int.MAX_VALUE)
+            if (lines.isNotEmpty() && (!quiet || atEnd)) list.scrollToItem(lines.size - 1, Int.MAX_VALUE)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            onStatus("Couldn't read the pane: ${e.message ?: e.javaClass.simpleName}")
+            if (!quiet) onStatus("Couldn't read the pane: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    LaunchedEffect(blockId, tick) {
+        // Input lands a moment before the program answers; one read once it has settled.
+        if (loaded >= 0) delay(SETTLE_MS)
+        read(quiet = false)
+        loaded = tick
+    }
+    // Output that comes later, with no input from here: read again when the pane's program
+    // status or title changes, and otherwise look every so often while the app is open.
+    LaunchedEffect(blockId, liveKey) {
+        if (loaded < 0) return@LaunchedEffect
+        delay(SETTLE_MS)
+        read(quiet = true)
+    }
+    LaunchedEffect(blockId) {
+        while (true) {
+            delay(POLL_MS)
+            if (loaded >= 0 && dev.jwise.rhubarb.RexApp.instance.foreground) read(quiet = true)
         }
     }
 
@@ -125,6 +149,8 @@ fun SnapshotPane(
 }
 
 private const val SETTLE_MS = 800L
+/** How often an open pane looks for output that came without input from this phone. */
+private const val POLL_MS = 10_000L
 
 /** Makes an item a whole number of [rowPx] rows tall, so scrolled to the end, no line is cut. */
 private fun Modifier.snapToRows(rowPx: Int): Modifier = layout { measurable, constraints ->

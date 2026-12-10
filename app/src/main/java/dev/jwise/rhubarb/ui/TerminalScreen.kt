@@ -583,7 +583,8 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (snapshotMode) {
-                    SnapshotPane(h, sessionId, blockId, tick = snapTick + readTick, textSize = snapTextSize, onStatus = { status = it })
+                    SnapshotPane(h, sessionId, blockId, tick = snapTick + readTick, textSize = snapTextSize,
+                        liveKey = listOf(bl?.top?.state, bl?.top?.updatedAt, bl?.title), onStatus = { status = it })
                 } else if (useGhostty) {
                     GhosttyPane(
                         ghostty = ghostty, zoom = zoom, fitToWidth = !owned, background = palette.bg,
