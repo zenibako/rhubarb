@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -164,7 +165,9 @@ fun KompaktMenu(
             window?.setWindowAnimations(0)
         }
         Box(
-            Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismissRequest),
+            Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismissRequest)
+                // Sheets stop under the top bar's rule, so they never cut through its title.
+                .statusBarsPadding().padding(top = Kompakt.BarHeight + Kompakt.BarRule),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
@@ -174,7 +177,7 @@ fun KompaktMenu(
                     .navigationBarsPadding()
                     .padding(start = 12.dp, end = 12.dp, top = 3.dp + 12.dp, bottom = 12.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = Ink)
                 content()
@@ -188,7 +191,8 @@ fun KompaktMenu(
 @Composable
 fun KompaktMenuItem(text: String, icon: ImageVector?, onClick: () -> Unit) {
     OutlinedButton(
-        onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
+        onClick, Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         border = BorderStroke(2.dp, Ink), colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink),
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(22.dp), tint = Ink); Spacer(Modifier.width(10.dp)) }
@@ -219,14 +223,14 @@ fun KompaktSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.
             window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window?.setWindowAnimations(0)
         }
-        val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.9f).dp
         Box(
             Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismissRequest)
+                .statusBarsPadding().padding(top = Kompakt.BarHeight + Kompakt.BarRule)
                 .imePadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = maxH).background(Paper)
+                Modifier.fillMaxWidth().background(Paper)
                     .drawBehind { drawRect(Ink, size = size.copy(height = 3.dp.toPx())) }
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .padding(top = 3.dp + 16.dp),
@@ -256,3 +260,18 @@ fun StillLoadingBar(modifier: Modifier = Modifier, color: androidx.compose.ui.gr
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
     }
 }
+
+/** Chips on E Ink: selected = black with white text, otherwise a 1 dp outline. */
+@Composable
+fun kompaktChipColors() = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+    containerColor = Paper, labelColor = Ink, iconColor = Ink,
+    selectedContainerColor = Ink, selectedLabelColor = Paper,
+    selectedLeadingIconColor = Paper, selectedTrailingIconColor = Paper,
+)
+
+@Composable
+fun kompaktChipBorder(selected: Boolean, enabled: Boolean = true) =
+    androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+        enabled = enabled, selected = selected,
+        borderColor = Ink, selectedBorderColor = Ink, borderWidth = 1.dp, selectedBorderWidth = 1.dp,
+    )

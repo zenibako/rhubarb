@@ -191,7 +191,8 @@ fun KeyBar(
 private fun ModChip(label: String, state: ModState, onClick: () -> Unit) {
     FilterChip(
         selected = state != ModState.Off, onClick = onClick,
-        label = { Text(if (state == ModState.Locked) "$label 🔒" else label) },
+        label = { Text(if (state == ModState.Locked) "$label (locked)" else label) },
+        colors = kompaktChipColors(), border = kompaktChipBorder(state != ModState.Off),
     )
 }
 

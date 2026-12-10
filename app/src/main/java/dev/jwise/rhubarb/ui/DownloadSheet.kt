@@ -153,7 +153,8 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
                     Icon(Sym.ArrowBack, "Up a folder")
                 }
                 IconButton(onClick = { path = "~" }) { Icon(Sym.Home, "Home folder") }
-                FilterChip(selected = showHidden, onClick = { showHidden = !showHidden }, label = { Text("Hidden files") })
+                FilterChip(selected = showHidden, onClick = { showHidden = !showHidden }, label = { Text("Hidden files") },
+                    colors = kompaktChipColors(), border = kompaktChipBorder(showHidden))
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (loading) StillLoadingBar(Modifier.fillMaxWidth().padding(horizontal = 16.dp))

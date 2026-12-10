@@ -48,15 +48,16 @@ fun HostSheet(onDismiss: () -> Unit, onAddServer: () -> Unit) {
     val hosts = rememberKnownHosts()
     KompaktSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Hosts", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
+            Text("Hosts", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
             hosts.forEachIndexed { i, (label, url) ->
                 val current = isCurrentHost(url)
                 GroupItem(
                     i, hosts.size,
                     onClick = { if (!current) app.switchServer(url, label); onDismiss() },
                     leading = { Icon(Sym.Computer, null) },
-                    headline = { Text(label) },
-                    supporting = { Text(displayAddress(url)) },
+                    headline = { Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                    // A long Tailscale name keeps both ends and never breaks mid-word.
+                    supporting = { Text(displayAddress(url), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis) },
                     trailing = { if (current) Icon(Sym.CheckCircle, "Connected", tint = MaterialTheme.colorScheme.primary) },
                 )
             }

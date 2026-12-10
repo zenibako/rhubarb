@@ -81,7 +81,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 leading = { Icon(Sym.Link, null) },
                 headline = { Text("Server") },
                 supporting = { Text(app.serverUrl?.let(::displayAddress) ?: "Not set", maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) })
+                    overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis) })
             GroupItem(2, 3, onClick = { editing = "device" },
                 leading = { Icon(Sym.Badge, null) },
                 headline = { Text("Device name") },
@@ -117,7 +117,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                     },
                     headline = { Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     supporting = {
-                        Text(displayAddress(url), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(displayAddress(url), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis)
                     })
                 }
             }

@@ -83,8 +83,8 @@ private const val PAGE_DRAG_PX = 24f
  * screen less one row-ish [overlapPx] so the last line stays for context. Nothing follows the
  * finger, so E Ink redraws once per page.
  */
-internal fun Modifier.pageOnDrag(enabled: Boolean, page: (direction: Int) -> Unit): Modifier =
-    if (!enabled) this else pointerInput(Unit) {
+internal fun Modifier.pageOnDrag(enabled: Boolean, key: Any? = Unit, page: (direction: Int) -> Unit): Modifier =
+    if (!enabled) this else pointerInput(key) {
         var total = 0f
         var turned = false
         detectVerticalDragGestures(
@@ -120,9 +120,22 @@ fun PagedColumn(
     val scrollable by remember { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
     var viewport by remember { mutableStateOf(0) }
     fun page(direction: Int) = scope.launch {
-        // A screen less a little, so a line stays in view for context. reverseLayout flips it.
-        val d = if (reverseLayout) -direction else direction
-        state.scrollBy(d * (viewport * 0.85f))
+        if (reverseLayout) { state.scrollBy(-direction * (viewport * 0.85f)); return@launch }
+        val info = state.layoutInfo
+        val visible = info.visibleItemsInfo
+        if (visible.isEmpty()) return@launch
+        if (direction > 0) {
+            // The first row that isn't wholly on screen becomes the top row: no row is ever cut.
+            val cut = visible.firstOrNull { it.offset + it.size > info.viewportEndOffset }
+            val next = cut?.index ?: (visible.last().index + 1)
+            state.scrollToItem(if (next <= visible.first().index) visible.first().index + 1 else next)
+        } else {
+            // Back a screen, then line the top up with the start of a row.
+            state.scrollBy(-(viewport * 0.85f))
+            state.layoutInfo.visibleItemsInfo.firstOrNull()?.let { f ->
+                if (f.offset < 0) state.scrollToItem(f.index + 1)
+            }
+        }
     }
     val bar = scrollbar && scrollable
     // The list sizes the box (filling it when the caller fills, wrapping a short list in a sheet);
@@ -156,8 +169,8 @@ fun PagedColumn(
     }
 }
 
-/** The scrollbar column: 8 dp of margin, the 8 dp pill (24 dp chevrons), 8 dp of margin. */
-private val ScrollbarWidth = 40.dp
+/** The scrollbar column: 20 dp chevrons over a 6 dp pill, 4 dp either side. */
+private val ScrollbarWidth = 28.dp
 
 /** (start, length) of the visible part of a list, as fractions of the whole. */
 private fun listFraction(state: LazyListState, reverse: Boolean): Pair<Float, Float> {
@@ -172,26 +185,51 @@ private fun listFraction(state: LazyListState, reverse: Boolean): Pair<Float, Fl
 
 /**
  * A plain column that pages instead of scrolling, with the same ▲/▼ pill scrollbar when it
- * overflows. For Settings-style screens that aren't lazy lists.
+ * overflows. For Settings-style screens that aren't lazy lists. Pages stop on the top of a
+ * child (each direct child is a row or heading), so no row is ever cut at the top.
  */
 @Composable
 fun PagedScrollColumn(
     modifier: Modifier = Modifier,
     state: ScrollState = rememberScrollState(),
     scrollbar: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var viewport by remember { mutableStateOf(0) }
+    val tops = remember { IntArrayRef() }
     val scrollable = state.maxValue > 0
-    fun page(direction: Int) = scope.launch { state.scrollTo((state.value + direction * (viewport * 0.85f).toInt()).coerceIn(0, state.maxValue)) }
+    fun page(direction: Int) = scope.launch {
+        val v = state.value
+        val target = if (direction > 0) {
+            // The first child that runs past the bottom becomes the top one.
+            val t = tops.tops; val b = tops.bottoms
+            t.indices.firstOrNull { b[it] > v + viewport && t[it] > v }?.let { t[it] } ?: (v + viewport)
+        } else {
+            // The earliest child top that still lets the current top child stay on screen.
+            tops.tops.firstOrNull { it >= v - viewport && it < v } ?: (v - viewport)
+        }
+        state.scrollTo(target.coerceIn(0, state.maxValue))
+    }
     val bar = scrollbar && scrollable
     Box(modifier, propagateMinConstraints = true) {
-        Column(
+        androidx.compose.ui.layout.Layout(
+            content,
             Modifier.padding(end = if (bar) ScrollbarWidth else 0.dp).onSizeChanged { viewport = it.height }
                 .pageOnDrag(scrollable) { page(it) }.verticalScroll(state, enabled = false),
-            content = content,
-        )
+        ) { measurables, c ->
+            val ps = measurables.map { it.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
+            val h = ps.sumOf { it.height }
+            val w = c.maxWidth
+            val t = IntArray(ps.size); val bt = IntArray(ps.size)
+            var y = 0
+            ps.forEachIndexed { i, p -> t[i] = y; y += p.height; bt[i] = y }
+            tops.tops = t; tops.bottoms = bt
+            layout(w, h.coerceAtLeast(c.minHeight)) {
+                var yy = 0
+                ps.forEach { it.placeRelative(0, yy); yy += it.height }
+            }
+        }
         if (bar) Row(Modifier.matchParentSize()) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); PillScrollbar(
             atStart = state.value == 0,
             atEnd = state.value >= state.maxValue,
@@ -204,6 +242,24 @@ fun PagedScrollColumn(
             onEnd = { toEnd -> scope.launch { state.scrollTo(if (toEnd) state.maxValue else 0) } },
             onJump = { f -> scope.launch { state.scrollTo((f * state.maxValue).toInt()) } },
         ) }
+    }
+}
+
+private class IntArrayRef { var tops = IntArray(0); var bottoms = IntArray(0) }
+
+/**
+ * A 4 dp position strip for reading panes (the terminal), drawn over the right edge: no
+ * ▲/▼ and no column, so the text keeps its width. [fraction] gives (start, length).
+ */
+@Composable
+fun ThinScrollbar(fraction: () -> Pair<Float, Float>, modifier: Modifier = Modifier) {
+    Canvas(modifier.width(4.dp).fillMaxHeight()) {
+        val (start, len) = fraction()
+        if (len >= 1f) return@Canvas
+        val r = CornerRadius(size.width / 2, size.width / 2)
+        drawRoundRect(Ink, Offset.Zero, size, r, style = Stroke(1.dp.toPx()))
+        val h = max(size.height * len, 12f)
+        drawRoundRect(Ink, Offset(0f, (size.height * start).coerceIn(0f, size.height - h)), Size(size.width, h), r)
     }
 }
 
@@ -223,12 +279,12 @@ private fun PillScrollbar(
     Column(Modifier.width(ScrollbarWidth).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(
             painterResource(if (atStart) R.drawable.mmd_chevron_dotted_up else R.drawable.mmd_chevron_filled_up), "Previous page",
-            Modifier.padding(vertical = 12.dp).size(24.dp)
+            Modifier.padding(vertical = 8.dp).size(20.dp)
                 .combinedClickable(remember { MutableInteractionSource() }, null, onClick = { onPage(-1) }, onLongClick = { onEnd(false) }),
             tint = Ink,
         )
         Canvas(
-            Modifier.width(8.dp).weight(1f).pointerInput(Unit) {
+            Modifier.width(6.dp).weight(1f).pointerInput(Unit) {
                 detectTapGestures { o -> onJump((o.y / size.height).coerceIn(0f, 1f)) }
             },
         ) {
@@ -241,7 +297,7 @@ private fun PillScrollbar(
         }
         Icon(
             painterResource(if (atEnd) R.drawable.mmd_chevron_dotted_down else R.drawable.mmd_chevron_filled_down), "Next page",
-            Modifier.padding(vertical = 12.dp).size(24.dp)
+            Modifier.padding(vertical = 8.dp).size(20.dp)
                 .combinedClickable(remember { MutableInteractionSource() }, null, onClick = { onPage(1) }, onLongClick = { onEnd(true) }),
             tint = Ink,
         )

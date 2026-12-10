@@ -118,21 +118,15 @@ fun SnapshotPane(
     }
 
     val density = LocalDensity.current
-    val rowPx = with(density) { (textSize * 1.2f).sp.toPx() }.roundToInt().coerceAtLeast(1)
-    val mono = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = textSize.sp,
-        lineHeight = with(density) { rowPx.toSp() },
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-        color = Ink,
-    )
+    /** The row height in use, once the pane has been measured (for the volume keys). */
+    val rowRef = remember { intArrayOf(1) }
 
-    DisposableEffect(list, rowPx, active) {
+    DisposableEffect(list, active) {
         if (!active) return@DisposableEffect onDispose {}
         VolumeKeys.handler = { direction ->
             scope.launch {
                 // A page is the visible rows less one, so the last line stays for context.
+                val rowPx = rowRef[0]
                 val rows = list.layoutInfo.viewportSize.height / rowPx
                 list.scrollBy(direction * (rows - 1).coerceAtLeast(1) * rowPx.toFloat())
             }
@@ -141,28 +135,54 @@ fun SnapshotPane(
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val rows = (constraints.maxHeight / rowPx).coerceAtLeast(1)
-        // Whole rows, pinned to the bottom: the leftover part of a row becomes a small margin under
-        // the top bar's rule (so the first line doesn't touch it), not a gap above the keys.
+        // As many whole rows as fit at the chosen size, then each row stretched by a pixel or two
+        // so they fill the pane exactly: no part-row gap at the top or bottom, and no line cut.
+        val baseRow = with(density) { (textSize * 1.2f).sp.toPx() }.roundToInt().coerceAtLeast(1)
+        val rows = (constraints.maxHeight / baseRow).coerceAtLeast(1)
+        val rowPx = (constraints.maxHeight / rows).coerceAtLeast(1)
+        rowRef[0] = rowPx
+        val mono = TextStyle(
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            fontSize = textSize.sp,
+            lineHeight = with(density) { rowPx.toSp() },
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            color = Ink,
+        )
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             if (loaded < 0 && lines.isEmpty()) {
                 Text("Reading the pane…", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
-            SelectionContainer {
-                LazyColumn(Modifier.fillMaxWidth().height(with(density) { (rows * rowPx).toDp() })
-                    // Links take their own taps first; what is left over opens the keyboard.
-                    .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }
-                    // No smooth scrolling: a swipe turns a page of whole rows, as the volume keys do.
-                    .pageOnDrag(true) { d -> scope.launch { list.scrollBy(d * (rows - 1).coerceAtLeast(1) * rowPx.toFloat()) } },
-                    state = list, userScrollEnabled = false) {
-                    itemsIndexed(lines) { _, line ->
-                        Text(
-                            linkify(line.ifEmpty { " " }),
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp).snapToRows(rowPx),
-                            style = mono,
-                        )
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(with(density) { (rows * rowPx).toDp() })) {
+                SelectionContainer {
+                    LazyColumn(Modifier.fillMaxSize()
+                        // Links take their own taps first; what is left over opens the keyboard.
+                        .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }
+                        // No smooth scrolling: a swipe turns a page of whole rows, as the volume keys do.
+                        .pageOnDrag(true, key = rows * 100_000 + rowPx) { d -> scope.launch { list.scrollBy(d * (rows - 1).coerceAtLeast(1) * rowPx.toFloat()) } },
+                        state = list, userScrollEnabled = false) {
+                        itemsIndexed(lines) { _, line ->
+                            Text(
+                                linkify(line.ifEmpty { " " }),
+                                Modifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp).snapToRows(rowPx),
+                                style = mono,
+                            )
+                        }
                     }
                 }
+                // Where this page sits in the scrollback: a thin strip at the right edge.
+                ThinScrollbar(
+                    fraction = {
+                        val info = list.layoutInfo
+                        val n = info.totalItemsCount.coerceAtLeast(1)
+                        val vis = info.visibleItemsInfo
+                        if (vis.isEmpty()) 0f to 1f else {
+                            val len = (vis.size.toFloat() / n).coerceIn(0.03f, 1f)
+                            (vis.first().index.toFloat() / n).coerceIn(0f, 1f - len) to len
+                        }
+                    },
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 2.dp, top = 2.dp, bottom = 2.dp),
+                )
             }
         }
     }

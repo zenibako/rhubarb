@@ -102,16 +102,18 @@ fun NewSheet(
                 )
                 return@Column
             }
-            Text(title, style = MaterialTheme.typography.headlineSmall)
+            // The form pages if it can't fit (large text); Cancel and Create always stay in view.
+            PagedScrollColumn(Modifier.weight(1f, fill = false)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
             OutlinedTextField(
                 value = name, onValueChange = { name = it.take(128) }, singleLine = true, enabled = !busy,
                 label = { Text(hint) }, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (!busy) create() }),
             )
-            Spacer(Modifier.size(12.dp))
+            Spacer(Modifier.size(8.dp))
             Surface(
                 onClick = { if (browse != null && !busy) browsing = true },
                 enabled = browse != null,
@@ -127,12 +129,13 @@ fun NewSheet(
                     trailingContent = { if (browse != null) Text("Change", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) },
                 )
             }
-            Text("Start with", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+            Text("Start with", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 starters.forEachIndexed { i, s ->
                     FilterChip(
                         selected = starter == i, onClick = { starter = i }, enabled = !busy,
                         label = { Text(s.label) },
+                        colors = kompaktChipColors(), border = kompaktChipBorder(starter == i, !busy),
                         leadingIcon = {
                             if (s.icon != null) Icon(painterResource(s.icon), null, Modifier.size(18.dp))
                             else Icon(Sym.Terminal, null, Modifier.size(18.dp))
@@ -140,7 +143,8 @@ fun NewSheet(
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { create() }, enabled = !busy) {
@@ -189,7 +193,7 @@ private fun FolderBrowser(
         Switch(showHidden, onCheckedChange = { showHidden = it })
     }
     val shown = dirs?.filter { showHidden || !it.startsWith(".") }
-    PagedColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+    PagedColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
         when {
             error != null -> item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
             shown == null -> item { Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) { StillLoading() } }
