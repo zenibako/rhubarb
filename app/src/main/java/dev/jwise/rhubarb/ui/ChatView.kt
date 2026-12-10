@@ -107,7 +107,7 @@ fun ChatView(
             // Material's expressive loader while the conversation loads, as when a terminal connects.
             Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (status?.startsWith("Loading") == true) {
-                    androidx.compose.material3.ContainedLoadingIndicator()
+                    StillLoading(size = 40.dp)
                     Spacer(Modifier.size(16.dp))
                 }
                 Text(status ?: "No messages yet", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -120,7 +120,7 @@ fun ChatView(
             verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
             if (working) item(key = "working") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
-                    androidx.compose.material3.LoadingIndicator(Modifier.size(24.dp))
+                    StillLoading()
                     Spacer(Modifier.width(10.dp))
                     Text("Working…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -140,9 +140,9 @@ fun ChatView(
         }
         // Back to the newest message while you're scrolled up, as in the terminal.
         AnimatedVisibility(!follow, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut()) {
-            androidx.compose.material3.SmallFloatingActionButton(onClick = { scope.launch { list.animateScrollToItem(0); follow = true } }) {
+            enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.ExitTransition.None) {
+            androidx.compose.material3.SmallFloatingActionButton(onClick = { scope.launch { list.scrollToItem(0); follow = true } }) {
                 Icon(Sym.ArrowDownward, "Jump to latest")
             }
         }
@@ -177,7 +177,7 @@ private fun ToolsRow(t: ChatItem.Tools) {
             Icon(Sym.ChevronRight, if (open) "Hide" else "Show", Modifier.size(18.dp).rotate(if (open) 90f else 0f),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
             Column(Modifier.padding(start = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 t.calls.forEach { ToolCallBox(it) }
             }

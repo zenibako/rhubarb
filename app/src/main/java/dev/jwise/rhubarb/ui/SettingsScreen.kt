@@ -48,7 +48,6 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     val st = app.settings
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val themeMode by st.themeMode.collectAsState()
     val dynamic by st.dynamicColor.collectAsState()
@@ -68,13 +67,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Sym.ArrowBack, "Back") } },
-                scrollBehavior = scroll,
-            )
+            KompaktTopBar(title = "Settings", onBack = onBack)
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
@@ -107,7 +101,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                     if (forgetting == null && swipe.currentValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled) swipe.reset()
                 }
                 androidx.compose.material3.SwipeToDismissBox(
-                    state = swipe, enableDismissFromStartToEnd = false, gesturesEnabled = !current,
+                    state = swipe, enableDismissFromStartToEnd = false, gesturesEnabled = false,
                     backgroundContent = {
                         if (swipe.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled)
                             SwipeBackground(Sym.DeleteForever, "Forget", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
@@ -128,7 +122,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 }
             }
             if (hosts.any { (_, u) -> !isCurrentHost(u) }) {
-                Text("Swipe a host left to forget it", style = MaterialTheme.typography.bodySmall,
+                Text("Hold a host to forget it", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
             }
 
@@ -213,9 +207,9 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 headline = { Text("Renderer") },
                 supporting = {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        listOf(dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty", dev.jwise.rhubarb.Renderer.Xterm to "xterm.js").forEachIndexed { i, (v, label) ->
+                        listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty", dev.jwise.rhubarb.Renderer.Xterm to "xterm.js").forEachIndexed { i, (v, label) ->
                             SegmentedButton(selected = renderer == v, onClick = { st.setRenderer(v) },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                                shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(label) }
                         }
                     }
                 })
@@ -244,13 +238,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     }
 
     forgetting?.let { (label, url) ->
-        AlertDialog(
-            onDismissRequest = { forgetting = null },
-            title = { Text("Forget $label?") },
-            text = { Text("You can add it again later.") },
-            confirmButton = { TextButton(onClick = { st.forgetHost(url); forgetting = null }) { Text("Forget") } },
-            dismissButton = { TextButton(onClick = { forgetting = null }) { Text("Cancel") } },
-        )
+        KompaktConfirm("Forget $label?", "You can add it again later.", "Forget",
+            onConfirm = { st.forgetHost(url); forgetting = null }, onDismiss = { forgetting = null })
     }
 
     editing?.let { which ->

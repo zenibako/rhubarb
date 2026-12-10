@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -112,7 +111,11 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     val palette = if (dark) TermDark else TermLight
     val ghostty = remember { dev.jwise.rhubarb.ghostty.GhosttyTerminal(app.scope) }
     // Chosen when the pane opens; switching renderers applies to the next pane opened.
+    // Snapshot (the Kompakt default): still text, no live stream, no resizing the Mac's pane.
+    val snapshotMode = remember { app.settings.renderer.value == dev.jwise.rhubarb.Renderer.Snapshot }
     val useGhostty = remember { app.settings.renderer.value == dev.jwise.rhubarb.Renderer.Ghostty && ghostty.available }
+    var snapTick by remember { mutableStateOf(0) }
+    val snapTextSize by app.settings.snapshotTextSize.collectAsState()
     var canvasGrid by remember { mutableStateOf<IntArray?>(null) } // cols, rows, cellW, cellH at the canvas's font
 
     var status by remember { mutableStateOf<String?>("connecting…") }
@@ -137,7 +140,8 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     LaunchedEffect(h) {
         for (op in inputs) try { op() } catch (e: Exception) { status = "input failed: ${e.message}" }
     }
-    fun send(s: String) { inputs.trySend { h.write(sessionId, blockId, s) } }
+    // The snapshot rereads once the bytes have gone (not when they were queued).
+    fun send(s: String) { inputs.trySend { h.write(sessionId, blockId, s); snapTick++ } }
     // Wheel deltas that arrive while a send is queued are merged into it, so a fast fling
     // becomes a few larger scrolls instead of a backlog of tiny network calls.
     val wheelPending = remember { java.util.concurrent.atomic.AtomicInteger(0) }
@@ -193,6 +197,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                 put("session_id", sessionId); put("block_id", blockId)
                 put("event", buildJsonObject { put("type", "paste"); put("payload", buildJsonObject { put("text", text) }) })
             })
+            snapTick++
         }
     }
 
@@ -370,10 +375,10 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
             }
             val text = input; input = ""
             pasteText(text)
-            inputs.trySend { delay(150); h.write(sessionId, blockId, "\r") }
+            inputs.trySend { delay(150); h.write(sessionId, blockId, "\r"); snapTick++ }
         } else if (claude?.working == true) send("\u001b") else key("\r")
     }
-    fun command(c: String) { jumpToLive(); send(c); inputs.trySend { delay(120); h.write(sessionId, blockId, "\r") }; readTick++ }
+    fun command(c: String) { jumpToLive(); send(c); inputs.trySend { delay(120); h.write(sessionId, blockId, "\r"); snapTick++ }; readTick++ }
     val webView = remember {
         WebView(ctx).apply {
             // Without explicit MATCH_PARENT, AndroidView gives the WebView WRAP_CONTENT and it
@@ -397,7 +402,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                 wheel = { n, c, r -> wheel(n, c, r) },
             ), "Android")
             // Only the xterm.js renderer uses the page; with Ghostty it would sit unsized and log.
-            if (!useGhostty) loadUrl("file:///android_asset/term/index.html")
+            if (!useGhostty && !snapshotMode) loadUrl("file:///android_asset/term/index.html")
         }
     }
     // Calls made before the page is ready are queued, in order, and run once it is.
@@ -421,6 +426,13 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     DisposableEffect(blockId) {
         app.visibleBlockId = blockId
         app.notifier.cancel(blockId)
+        if (snapshotMode) {
+            status = null
+            return@DisposableEffect onDispose {
+                if (app.visibleBlockId == blockId) app.visibleBlockId = null
+                webView.destroy()
+            }
+        }
         val stream = TerminalStream(h.control, sessionId, blockId, app.scope, if (useGhostty) ghostty::restore else null)
         val pending = ByteArrayOutputStream()
         // Subscribe before the stream starts: the events flow has no replay, so anything
@@ -477,6 +489,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     // The chat hides the terminal, so while it shows the pane goes back to the Mac's size; switching
     // back to the terminal fits it to the phone again (if Fit to phone is on).
     LaunchedEffect(canvasGrid?.toList(), autoFit, showChat) {
+        if (snapshotMode) return@LaunchedEffect // the Mac keeps its size; the phone just reads
         if (showChat) {
             if (owned) { owned = false; release(h, sessionId, blockId) }
             return@LaunchedEffect
@@ -495,39 +508,28 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     Scaffold(
         containerColor = termBg,
         topBar = {
-            TopAppBar(
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = termBg, scrolledContainerColor = termBg, titleContentColor = termFg,
-                    navigationIconContentColor = termFg, actionIconContentColor = termFg,
-                ),
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Sym.ArrowBack, "Back") } },
-                title = {
-                    Column {
-                        val paneLabel = window?.blocks?.takeIf { it.size > 1 }?.firstOrNull { it.blockId == blockId }?.label
-                        Text(listOfNotNull(window?.label ?: "Terminal", paneLabel).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val sub = listOfNotNull(
-                            jsLog.takeIf { !useGhostty },
-                            status,
-                            "password prompt".takeIf { passwordPrompt },
-                            (conn as? dev.jwise.rhubarb.rex.ConnState.Failed)?.reason,
-                            statusLabel(bl?.top)?.let { "${prog.name.takeIf { prog.agent } ?: ""} $it".trim() },
-                            bl?.title?.ifBlank { null },
-                        ).joinToString(" · ")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (bl?.top != null) { StatusDot(bl.top?.state); Spacer(Modifier.width(6.dp)) }
-                            Text(sub, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = termFg.copy(alpha = 0.7f))
-                        }
-                    }
-                },
+            val paneLabel = window?.blocks?.takeIf { it.size > 1 }?.firstOrNull { it.blockId == blockId }?.label
+            val sub = listOfNotNull(
+                jsLog.takeIf { !useGhostty && !snapshotMode },
+                status,
+                "password prompt".takeIf { passwordPrompt },
+                (conn as? dev.jwise.rhubarb.rex.ConnState.Failed)?.reason,
+                statusLabel(bl?.top)?.let { "${prog.name.takeIf { prog.agent } ?: ""} $it".trim() },
+                bl?.title?.ifBlank { null },
+            ).joinToString(" · ")
+            KompaktTopBar(
+                title = listOfNotNull(window?.label ?: "Terminal", paneLabel).joinToString(" · "),
+                subtitle = sub,
+                onBack = onBack,
                 actions = {
+                    if (snapshotMode && !showChat) IconButton(onClick = { snapTick++ }) { Icon(Sym.Refresh, "Refresh") }
                     if (chatSource != null) IconButton(onClick = { chatChoice = !showChat; follower?.choice = chatChoice }) {
                         if (showChat) Icon(Sym.Terminal, "Show the terminal") else Icon(Sym.Chat, "Show the conversation")
                     }
                     var paneMenu by remember { mutableStateOf(false) }
                     androidx.compose.foundation.layout.Box {
                         IconButton(onClick = { paneMenu = true }) { Icon(Sym.MoreVert, "More") }
-                        DropdownMenu(expanded = paneMenu, onDismissRequest = { paneMenu = false }) {
+                        KompaktMenu(expanded = paneMenu, onDismissRequest = { paneMenu = false }, title = "Pane") {
                             fun run(what: String, op: suspend () -> Unit) {
                                 paneMenu = false
                                 scope.launch {
@@ -536,26 +538,32 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                                     }
                                 }
                             }
-                            if (useGhostty && !showChat) DropdownMenuItem(text = { Text("Find") }, leadingIcon = { Icon(Sym.Search, null) },
+                            if (useGhostty && !showChat) KompaktMenuItem("Find", Sym.Search,
                                 onClick = { paneMenu = false; compose = false; finding = true })
                             // Zoom only applies when the pane keeps the Mac's size (Fit to phone off).
-                            if (!owned && !showChat) {
-                                DropdownMenuItem(text = { Text("Larger text") }, leadingIcon = { Icon(Sym.ZoomIn, null) },
+                            if (snapshotMode && !showChat) {
+                                KompaktMenuItem("Larger text", Sym.ZoomIn,
+                                    onClick = { app.settings.setSnapshotTextSize((snapTextSize + 1).coerceAtMost(22)) })
+                                KompaktMenuItem("Smaller text", Sym.ZoomOut,
+                                    onClick = { app.settings.setSnapshotTextSize((snapTextSize - 1).coerceAtLeast(10)) })
+                            }
+                            if (!owned && !showChat && !snapshotMode) {
+                                KompaktMenuItem("Larger text", Sym.ZoomIn,
                                     onClick = { zoom = (zoom * 1.15f).coerceAtMost(4f); if (!useGhostty) js("rex.zoom($zoom)") })
-                                DropdownMenuItem(text = { Text("Smaller text") }, leadingIcon = { Icon(Sym.ZoomOut, null) },
+                                KompaktMenuItem("Smaller text", Sym.ZoomOut,
                                     onClick = { zoom = (zoom / 1.15f).coerceAtLeast(0.5f); if (!useGhostty) js("rex.zoom($zoom)") })
                             }
-                            DropdownMenuItem(text = { Text("Send an image") }, leadingIcon = { Icon(Sym.AddPhotoAlternate, null) },
+                            KompaktMenuItem("Send an image", Sym.AddPhotoAlternate,
                                 onClick = { paneMenu = false; pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                             if (h.control.apiRevision >= dev.jwise.rhubarb.rex.RexDownload.MIN_REVISION)
-                                DropdownMenuItem(text = { Text("Download a file") }, leadingIcon = { Icon(Sym.Download, null) },
+                                KompaktMenuItem("Download a file", Sym.Download,
                                     onClick = { paneMenu = false; downloading = true })
-                            DropdownMenuItem(text = { Text("Share output") }, leadingIcon = { Icon(Sym.Share, null) },
+                            KompaktMenuItem("Share output", Sym.Share,
                                 onClick = { run("share it") { sharePaneText(ctx, h, sessionId, blockId, window?.label ?: "Terminal") } })
-                            DropdownMenuItem(text = { Text("Clear screen") }, leadingIcon = { Icon(Sym.ClearAll, null) },
-                                onClick = { run("clear it") { h.clearPane(sessionId, blockId) } })
-                            DropdownMenuItem(text = { Text("Reset terminal") }, leadingIcon = { Icon(Sym.RestartAlt, null) },
-                                onClick = { run("reset it") { h.resetPane(sessionId, blockId) } })
+                            KompaktMenuItem("Clear screen", Sym.ClearAll,
+                                onClick = { run("clear it") { h.clearPane(sessionId, blockId); snapTick++ } })
+                            KompaktMenuItem("Reset terminal", Sym.RestartAlt,
+                                onClick = { run("reset it") { h.resetPane(sessionId, blockId); snapTick++ } })
                         }
                     }
                 },
@@ -570,11 +578,16 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                     bl.progressPaused -> MaterialTheme.colorScheme.outline
                     else -> MaterialTheme.colorScheme.primary
                 }
-                if (pct < 0) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = color)
+                if (pct < 0) StillLoadingBar(Modifier.fillMaxWidth(), color = color)
                 else androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth(), color = color)
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (useGhostty) {
+                if (snapshotMode) {
+                    SnapshotPane(h, sessionId, blockId, tick = snapTick + readTick, textSize = snapTextSize,
+                        liveKey = listOf(bl?.top?.state, bl?.top?.updatedAt, bl?.title), active = !showChat,
+                        onTap = { if (app.settings.tapToType.value.value) { if (compose) runCatching { messageFocus.requestFocus() } else inputView.showKeyboard() } },
+                        onStatus = { status = it })
+                } else if (useGhostty) {
                     GhosttyPane(
                         ghostty = ghostty, zoom = zoom, fitToWidth = !owned, background = palette.bg,
                         // With the message box, a tap puts the cursor there; the key bar's Keyboard
@@ -658,10 +671,10 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                     leadingIcon = {
                         androidx.compose.foundation.layout.Box {
                             IconButton(onClick = { attachMenu = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes()) { Icon(Sym.Add, "Attach") }
-                            DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
-                                DropdownMenuItem(text = { Text("Photo") }, leadingIcon = { Icon(Sym.AddPhotoAlternate, null) },
+                            KompaktMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }, title = "Attach") {
+                                KompaktMenuItem("Photo", Sym.AddPhotoAlternate,
                                     onClick = { attachMenu = false; pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-                                DropdownMenuItem(text = { Text("File") }, leadingIcon = { Icon(Sym.AttachFile, null) },
+                                KompaktMenuItem("File", Sym.AttachFile,
                                     onClick = { attachMenu = false; pickFiles.launch(arrayOf("*/*")) })
                             }
                         }

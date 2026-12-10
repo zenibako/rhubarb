@@ -85,7 +85,7 @@ fun ShareTargetSheet(share: IncomingShare, onPick: (sessionId: String, blockId: 
     val hub by app.hub.collectAsState()
     val sessions = hub?.sessions?.collectAsState()?.value.orEmpty()
     val live = hub?.live?.collectAsState()?.value.orEmpty()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    KompaktSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding()) {
             Text("Send to a tab", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
             Text(

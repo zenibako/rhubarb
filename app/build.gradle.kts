@@ -9,11 +9,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.jwise.rhubarb"
+        // Kompakt edition: its own id, so it installs beside upstream Rhubarb.
+        applicationId = "dev.jwise.rhubarb.kompakt"
         minSdk = 28
         targetSdk = 37
         versionCode = 55
-        versionName = "0.21.0"
+        versionName = "0.21.0-kompakt"
         // Ship librexterm's symbol table inside the bundle so Play can name native frames.
         ndk { debugSymbolLevel = "SYMBOL_TABLE" }
     }

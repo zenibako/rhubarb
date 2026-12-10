@@ -144,7 +144,7 @@ private fun Step(n: Int, title: String, detail: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddServerSheet(title: String, initialUrl: String, onDismiss: () -> Unit, onSaved: () -> Unit, scanFirst: Boolean = false) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    KompaktSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 20.dp))
             ServerForm(initialUrl = initialUrl, onSaved = onSaved, scanFirst = scanFirst)
@@ -244,7 +244,7 @@ private fun ServerForm(initialUrl: String, onSaved: () -> Unit, scanFirst: Boole
             onClick = { connect() },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp).padding(end = 0.dp), strokeWidth = 2.dp)
+            if (busy) StillLoading(size = 18.dp, color = androidx.compose.material3.LocalContentColor.current)
             else Text("Connect")
         }
     }

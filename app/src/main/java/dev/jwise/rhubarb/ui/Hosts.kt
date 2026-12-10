@@ -46,7 +46,7 @@ fun displayAddress(url: String) = url.substringAfter("://").trimEnd('/')
 fun HostSheet(onDismiss: () -> Unit, onAddServer: () -> Unit) {
     val app = RexApp.instance
     val hosts = rememberKnownHosts()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    KompaktSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Hosts", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
             hosts.forEachIndexed { i, (label, url) ->
