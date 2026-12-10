@@ -60,7 +60,7 @@ fun HostSheet(onDismiss: () -> Unit, onAddServer: () -> Unit) {
                     trailing = { if (current) Icon(Sym.CheckCircle, "Connected", tint = MaterialTheme.colorScheme.primary) },
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
                 FilledTonalButton(onClick = { onDismiss(); onAddServer() }) {
                     Icon(Sym.Add, null); Text("  Add server")
                 }

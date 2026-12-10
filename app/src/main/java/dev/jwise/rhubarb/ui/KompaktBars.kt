@@ -172,9 +172,9 @@ fun KompaktMenu(
                     .drawBehind { drawRect(Ink, size = size.copy(height = 3.dp.toPx())) }
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, top = 3.dp + 16.dp, bottom = 16.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 3.dp + 12.dp, bottom = 12.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = Ink)
                 content()

@@ -71,7 +71,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
             KompaktTopBar(title = "Settings", onBack = onBack)
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        PagedScrollColumn(Modifier.padding(pad).fillMaxSize()) {
             SectionHeader("Connection")
             GroupItem(0, 3, onClick = { editing = "host" },
                 leading = { Icon(Sym.Computer, null) },
@@ -123,7 +123,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
             }
             if (hosts.any { (_, u) -> !isCurrentHost(u) }) {
                 Text("Hold a host to forget it", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
             }
 
             SectionHeader("Notifications")

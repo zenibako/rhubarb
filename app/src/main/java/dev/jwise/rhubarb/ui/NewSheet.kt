@@ -94,7 +94,7 @@ fun NewSheet(
     LaunchedEffect(browse) { if (browse != null) home = runCatching { browse("~").first }.getOrNull() }
 
     KompaktSheet(onDismissRequest = { if (!busy) onDismiss() }) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
             if (browsing && browse != null) {
                 FolderBrowser(
                     start = cwd ?: "~", browse = browse, pretty = ::pretty,
@@ -140,7 +140,7 @@ fun NewSheet(
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { create() }, enabled = !busy) {
@@ -189,10 +189,10 @@ private fun FolderBrowser(
         Switch(showHidden, onCheckedChange = { showHidden = it })
     }
     val shown = dirs?.filter { showHidden || !it.startsWith(".") }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+    PagedColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
         when {
             error != null -> item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-            shown == null -> item { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { StillLoading() } }
+            shown == null -> item { Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) { StillLoading() } }
             shown.isEmpty() -> item { Text("No folders here", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(shown, key = { it }) { d ->
                 ListItem(

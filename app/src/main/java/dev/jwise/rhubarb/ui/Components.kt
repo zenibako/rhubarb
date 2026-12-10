@@ -24,6 +24,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import dev.jwise.rhubarb.rex.ProgramStatus
@@ -72,32 +73,30 @@ fun GroupItem(
     /** Extra gestures on the row, inside its click handling (e.g. hold to move). */
     gestures: Modifier = Modifier,
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
-    Surface(
-        shape = groupShape(index, count),
-        color = bg,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp),
-    ) {
+    // Kompakt: flat white rows edge to edge with a dashed divider (no rounded card groups and
+    // their 16 dp side margins); the open row gets a 3 dp bar at the start instead of a fill.
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
         ListItem(
             modifier = when {
                 onLongClick != null -> Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
                 onClick != null -> Modifier.clickable(onClick = onClick)
                 else -> Modifier
-            }.then(gestures),
-            colors = ListItemDefaults.colors(containerColor = bg),
+            }.then(gestures).then(if (selected) Modifier.drawBehind { drawRect(Ink, size = size.copy(width = 3.dp.toPx())) } else Modifier),
+            colors = ListItemDefaults.colors(containerColor = Paper),
             headlineContent = headline,
             supportingContent = supporting,
             leadingContent = leading,
             trailingContent = trailing,
         )
+        if (index < count - 1) DashedDivider(start = if (leading != null) 72.dp else 16.dp)
     }
 }
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
-        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 32.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+        text, style = MaterialTheme.typography.titleSmall, color = Ink,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 

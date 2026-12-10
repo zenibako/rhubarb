@@ -243,7 +243,9 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                 is ConnState.Failed -> "error" to "Offline · ${(conn as ConnState.Failed).reason}"
                 ConnState.Idle -> null to "Idle"
             }
-            KompaktTopBar(title = title, subtitle = text, onTitleClick = { showHosts = true }, titleClickLabel = "Switch host")
+            KompaktTopBar(title = title, subtitle = if (refreshing) "Refreshing…" else text, onTitleClick = { showHosts = true }, titleClickLabel = "Switch host") {
+                IconButton(onClick = { scope.launch { refreshing = true; hub?.refreshAll(); refreshing = false } }) { Icon(Sym.Refresh, "Refresh", tint = Ink) }
+            }
         },
         // A docked bottom bar (M3): Settings, Needs you, New session in the middle, Hosts, Search.
         bottomBar = {
@@ -266,12 +268,10 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
             }
         },
     ) { pad ->
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = { scope.launch { refreshing = true; hub?.refreshAll(); refreshing = false } },
-            modifier = Modifier.padding(pad).fillMaxSize(),
-        ) {
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
+        // E Ink: no pull-to-refresh (it animates) and no smooth scrolling; Refresh is in the top bar
+        // and the list pages, with MMD's ▲/▼ scrollbar when it overflows.
+        androidx.compose.foundation.layout.Box(Modifier.padding(pad).fillMaxSize()) {
+            PagedColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp)) {
                 // A fixed first row: rows that appear above the sessions later (the board) then show
                 // instead of landing above the top of a list that hasn't been scrolled.
                 item(key = "top") { Spacer(Modifier.height(1.dp)) }
@@ -280,9 +280,9 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                         Card(
                             border = androidx.compose.foundation.BorderStroke(2.dp, Ink),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(8.dp),
                         ) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Sym.CloudOff, null)
                                 Text("Can't reach $title", style = MaterialTheme.typography.titleMedium)
                                 Text((conn as ConnState.Failed).reason, style = MaterialTheme.typography.bodyMedium)
@@ -300,9 +300,9 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                         border = androidx.compose.foundation.BorderStroke(2.dp, Ink),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                         shape = MaterialTheme.shapes.extraLarge,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("You're trying the demo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text("These sessions are made up and nothing runs anywhere. Answer Claude's question, swipe a card, or open a pane and switch to chat.",
                                 style = MaterialTheme.typography.bodyMedium)
@@ -394,9 +394,9 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                             border = androidx.compose.foundation.BorderStroke(2.dp, Ink),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                             shape = MaterialTheme.shapes.extraLarge,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     ProgramAvatar(prog, top)
                                     Spacer(Modifier.width(14.dp))
@@ -428,7 +428,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 onClick = { collapsed.value = if (isCollapsed) collapsed.value - s.sessionId else collapsed.value + s.sessionId },
                                 onLongClickLabel = "Session options",
                                 onLongClick = { menuFor = "s:" + s.sessionId },
-                            ).padding(start = 32.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+                            ).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
                         ) {
                             Text(s.label.ifBlank { "Session" }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                             val waiting = sPanes.count { live[it.blockId]?.top?.state == "blocked" }
@@ -669,7 +669,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
             expanded = true,
             onExpandedChange = { if (!it) close() },
         ) {
-            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+            PagedColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
                 if (q.isNotEmpty() && results.isEmpty()) item { Centered { Text("No matches") } }
                 itemsIndexed(results, key = { _, p -> "s" + p.blockId }) { i, p ->
                     val l = live[p.blockId]; val top = l?.top
@@ -752,11 +752,11 @@ private fun BoardCard(
         colors = CardDefaults.cardColors(containerColor = container),
         shape = MaterialTheme.shapes.extraLarge,
         // A helper sits indented under its lead.
-        modifier = Modifier.fillMaxWidth().padding(start = if (helper != null) 40.dp else 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+        modifier = Modifier.fillMaxWidth().padding(start = if (helper != null) 32.dp else 8.dp, end = 8.dp, top = 3.dp, bottom = 3.dp)
             .clip(MaterialTheme.shapes.extraLarge)
             .combinedClickable(onClick = onOpen, onLongClickLabel = "Card options", onLongClick = onMenu),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProgramAvatar(prog, top)
                 Spacer(Modifier.width(12.dp))

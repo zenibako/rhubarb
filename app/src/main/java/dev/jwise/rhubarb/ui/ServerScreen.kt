@@ -69,8 +69,8 @@ fun ServerScreen(onSaved: () -> Unit) {
     // Short phones get a smaller icon and heading, so all three steps fit above the buttons.
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 800
     Scaffold { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 28.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 16.dp)) {
+            PagedScrollColumn(Modifier.weight(1f)) {
                 Spacer(Modifier.height(if (compact) 16.dp else 32.dp))
                 AppIcon(Modifier.size(if (compact) 64.dp else 80.dp))
                 Spacer(Modifier.height(if (compact) 18.dp else 24.dp))

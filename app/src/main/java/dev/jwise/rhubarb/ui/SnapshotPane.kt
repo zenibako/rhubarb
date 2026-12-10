@@ -151,7 +151,10 @@ fun SnapshotPane(
             SelectionContainer {
                 LazyColumn(Modifier.fillMaxWidth().height(with(density) { (rows * rowPx).toDp() })
                     // Links take their own taps first; what is left over opens the keyboard.
-                    .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }, state = list) {
+                    .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }
+                    // No smooth scrolling: a swipe turns a page of whole rows, as the volume keys do.
+                    .pageOnDrag(true) { d -> scope.launch { list.scrollBy(d * (rows - 1).coerceAtLeast(1) * rowPx.toFloat()) } },
+                    state = list, userScrollEnabled = false) {
                     itemsIndexed(lines) { _, line ->
                         Text(
                             linkify(line.ifEmpty { " " }),

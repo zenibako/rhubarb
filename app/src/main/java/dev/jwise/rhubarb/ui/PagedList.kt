@@ -1,0 +1,249 @@
+/*
+ * Paged lists and the ▲/▼ pill scrollbar, adapted from MMD's LazyColumnMMD
+ * (mmd-core/src/androidMain/kotlin/com/mudita/mmd/components/lazy/LazyMMD.kt).
+ *
+ * Copyright 2025 The Android Open Source Project
+ * Based on Material 3. Modified by Mudita Sp. z o.o.
+ * Modified for Rhubarb's Kompakt edition: page-per-swipe instead of item steps, a ScrollState
+ * variant for plain columns, and no animation anywhere.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package dev.jwise.rhubarb.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import dev.jwise.rhubarb.R
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+
+/** No fling: a scroll stops where the finger left it (for the few horizontal strips left). */
+object NoFling : FlingBehavior {
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float = initialVelocity
+}
+
+/** A drag this far (px) or more turns one page; shorter drags do nothing. */
+private const val PAGE_DRAG_PX = 24f
+
+/**
+ * One swipe, one page: a drag up shows the next page, a drag down the previous one, each a
+ * screen less one row-ish [overlapPx] so the last line stays for context. Nothing follows the
+ * finger, so E Ink redraws once per page.
+ */
+internal fun Modifier.pageOnDrag(enabled: Boolean, page: (direction: Int) -> Unit): Modifier =
+    if (!enabled) this else pointerInput(Unit) {
+        var total = 0f
+        var turned = false
+        detectVerticalDragGestures(
+            onDragStart = { total = 0f; turned = false },
+            onDragEnd = { total = 0f },
+            onDragCancel = { total = 0f },
+        ) { change, dy ->
+            change.consume()
+            total += dy
+            if (!turned && abs(total) >= PAGE_DRAG_PX) {
+                turned = true
+                page(if (total < 0) 1 else -1)
+            }
+        }
+    }
+
+/**
+ * MMD's paged list: no fling or follow-the-finger scrolling; one swipe turns one page, and the
+ * ▲/▼ pill scrollbar sits at the right whenever the list overflows (tap ▲/▼ for a page, hold
+ * for the start or end, tap the pill to jump).
+ */
+@Composable
+fun PagedColumn(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    reverseLayout: Boolean = false,
+    verticalArrangement: Arrangement.Vertical = if (reverseLayout) Arrangement.Bottom else Arrangement.Top,
+    scrollbar: Boolean = true,
+    content: LazyListScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val scrollable by remember { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
+    var viewport by remember { mutableStateOf(0) }
+    fun page(direction: Int) = scope.launch {
+        // A screen less a little, so a line stays in view for context. reverseLayout flips it.
+        val d = if (reverseLayout) -direction else direction
+        state.scrollBy(d * (viewport * 0.85f))
+    }
+    val bar = scrollbar && scrollable
+    // The list sizes the box (filling it when the caller fills, wrapping a short list in a sheet);
+    // the scrollbar then takes the box's height, in a column that the list leaves room for.
+    Box(modifier, propagateMinConstraints = true) {
+        LazyColumn(
+            Modifier.padding(end = if (bar) ScrollbarWidth else 0.dp).onSizeChanged { viewport = it.height }
+                .pageOnDrag(scrollable) { page(it) },
+            state = state, contentPadding = contentPadding, reverseLayout = reverseLayout,
+            verticalArrangement = verticalArrangement, userScrollEnabled = false, content = content,
+        )
+        if (bar) Row(Modifier.matchParentSize()) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); PillScrollbar(
+            atStart = if (reverseLayout) !state.canScrollForward else !state.canScrollBackward,
+            atEnd = if (reverseLayout) !state.canScrollBackward else !state.canScrollForward,
+            fraction = { listFraction(state, reverseLayout) },
+            onPage = { page(it) },
+            onEnd = { toEnd ->
+                scope.launch {
+                    val n = state.layoutInfo.totalItemsCount
+                    if (n == 0) return@launch
+                    state.scrollToItem(if (toEnd != reverseLayout) n - 1 else 0, if (toEnd != reverseLayout) Int.MAX_VALUE else 0)
+                }
+            },
+            onJump = { f ->
+                scope.launch {
+                    val n = state.layoutInfo.totalItemsCount
+                    if (n > 0) state.scrollToItem(((if (reverseLayout) 1 - f else f) * (n - 1)).toInt().coerceIn(0, n - 1))
+                }
+            },
+        ) }
+    }
+}
+
+/** The scrollbar column: 8 dp of margin, the 8 dp pill (24 dp chevrons), 8 dp of margin. */
+private val ScrollbarWidth = 40.dp
+
+/** (start, length) of the visible part of a list, as fractions of the whole. */
+private fun listFraction(state: LazyListState, reverse: Boolean): Pair<Float, Float> {
+    val info = state.layoutInfo
+    val n = info.totalItemsCount.coerceAtLeast(1)
+    val visible = info.visibleItemsInfo
+    if (visible.isEmpty()) return 0f to 1f
+    val len = (visible.size.toFloat() / n).coerceIn(0.05f, 1f)
+    val start = (visible.first().index.toFloat() / n).coerceIn(0f, 1f - len)
+    return (if (reverse) 1f - len - start else start) to len
+}
+
+/**
+ * A plain column that pages instead of scrolling, with the same ▲/▼ pill scrollbar when it
+ * overflows. For Settings-style screens that aren't lazy lists.
+ */
+@Composable
+fun PagedScrollColumn(
+    modifier: Modifier = Modifier,
+    state: ScrollState = rememberScrollState(),
+    scrollbar: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var viewport by remember { mutableStateOf(0) }
+    val scrollable = state.maxValue > 0
+    fun page(direction: Int) = scope.launch { state.scrollTo((state.value + direction * (viewport * 0.85f).toInt()).coerceIn(0, state.maxValue)) }
+    val bar = scrollbar && scrollable
+    Box(modifier, propagateMinConstraints = true) {
+        Column(
+            Modifier.padding(end = if (bar) ScrollbarWidth else 0.dp).onSizeChanged { viewport = it.height }
+                .pageOnDrag(scrollable) { page(it) }.verticalScroll(state, enabled = false),
+            content = content,
+        )
+        if (bar) Row(Modifier.matchParentSize()) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); PillScrollbar(
+            atStart = state.value == 0,
+            atEnd = state.value >= state.maxValue,
+            fraction = {
+                val total = (state.maxValue + viewport).coerceAtLeast(1).toFloat()
+                val len = (viewport / total).coerceIn(0.05f, 1f)
+                (state.value / total).coerceIn(0f, 1f - len) to len
+            },
+            onPage = { page(it) },
+            onEnd = { toEnd -> scope.launch { state.scrollTo(if (toEnd) state.maxValue else 0) } },
+            onJump = { f -> scope.launch { state.scrollTo((f * state.maxValue).toInt()) } },
+        ) }
+    }
+}
+
+/**
+ * MMD's scrollbar column: ▲ (dotted at the start), a 8 dp pill track with the visible part
+ * filled, ▼ (dotted at the end). ▲/▼ page; hold them for the start or end; tap the track to jump.
+ */
+@Composable
+private fun PillScrollbar(
+    atStart: Boolean,
+    atEnd: Boolean,
+    fraction: () -> Pair<Float, Float>,
+    onPage: (direction: Int) -> Unit,
+    onEnd: (toEnd: Boolean) -> Unit,
+    onJump: (Float) -> Unit,
+) {
+    Column(Modifier.width(ScrollbarWidth).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(
+            painterResource(if (atStart) R.drawable.mmd_chevron_dotted_up else R.drawable.mmd_chevron_filled_up), "Previous page",
+            Modifier.padding(vertical = 12.dp).size(24.dp)
+                .combinedClickable(remember { MutableInteractionSource() }, null, onClick = { onPage(-1) }, onLongClick = { onEnd(false) }),
+            tint = Ink,
+        )
+        Canvas(
+            Modifier.width(8.dp).weight(1f).pointerInput(Unit) {
+                detectTapGestures { o -> onJump((o.y / size.height).coerceIn(0f, 1f)) }
+            },
+        ) {
+            val r = CornerRadius(size.width / 2, size.width / 2)
+            drawRoundRect(Ink, Offset.Zero, size, r, style = Stroke(1.dp.toPx()))
+            val (start, len) = fraction()
+            val h = max(size.height * len, 16f)
+            val top = (size.height * start).coerceIn(0f, size.height - h)
+            drawRoundRect(Ink, Offset(0f, top), Size(size.width, h), r)
+        }
+        Icon(
+            painterResource(if (atEnd) R.drawable.mmd_chevron_dotted_down else R.drawable.mmd_chevron_filled_down), "Next page",
+            Modifier.padding(vertical = 12.dp).size(24.dp)
+                .combinedClickable(remember { MutableInteractionSource() }, null, onClick = { onPage(1) }, onLongClick = { onEnd(true) }),
+            tint = Ink,
+        )
+    }
+}
