@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,9 +17,6 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import dev.jwise.rhubarb.BuildConfig
 import dev.jwise.rhubarb.RexApp
 import dev.jwise.rhubarb.TerminalColors
-import dev.jwise.rhubarb.ThemeMode
 import dev.jwise.rhubarb.service.WatchService
 import kotlinx.coroutines.launch
 
@@ -49,8 +46,6 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val themeMode by st.themeMode.collectAsState()
-    val dynamic by st.dynamicColor.collectAsState()
     val termColors by st.terminalColors.collectAsState()
     val deviceLabel by st.deviceLabel.collectAsState()
     val hostLabel by st.hostLabel.collectAsState()
@@ -149,41 +144,13 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
                 supporting = { Text("Sent by terminal programs") },
                 trailing = { Switch(notifyPrograms, onCheckedChange = { st.setNotifyPrograms(it) }) })
 
+            // The Kompakt edition is always black on white, so Theme and Dynamic color are gone.
             SectionHeader("Appearance")
-            val dynCount = if (Build.VERSION.SDK_INT >= 31) 3 else 2
-            GroupItem(0, dynCount,
-                leading = { Icon(Sym.DarkMode, null) },
-                headline = { Text("Theme") },
-                supporting = {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        ThemeMode.entries.forEachIndexed { i, m ->
-                            SegmentedButton(
-                                selected = themeMode == m, onClick = { st.setThemeMode(m) },
-                                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-                            ) { Text(m.name) }
-                        }
-                    }
-                })
-            if (Build.VERSION.SDK_INT >= 31) {
-                GroupItem(1, dynCount,
-                    leading = { Icon(Sym.Palette, null) },
-                    headline = { Text("Dynamic color") },
-                    supporting = { Text("Match your wallpaper") },
-                    trailing = { Switch(dynamic, onCheckedChange = { st.setDynamicColor(it) }) })
-            }
-            GroupItem(dynCount - 1, dynCount,
+            GroupItem(0, 1,
                 leading = { Icon(Sym.Terminal, null) },
                 headline = { Text("Terminal colors") },
-                supporting = {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        listOf(TerminalColors.App to "App", TerminalColors.Mac to "Mac").forEachIndexed { i, (v, label) ->
-                            SegmentedButton(
-                                selected = termColors == v, onClick = { st.setTerminalColors(v) },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                            ) { Text(label) }
-                        }
-                    }
-                })
+                supporting = { Text("App keeps it black on white; Mac uses the Mac's theme") })
+            ChoiceRow(listOf(TerminalColors.App to "App", TerminalColors.Mac to "Mac"), termColors) { st.setTerminalColors(it) }
 
             SectionHeader("Agents")
             FlagItem(0, 3, st.chatView, Sym.Chat, "Chat view (experimental)", "Show Claude Code and Codex as a conversation")
@@ -205,14 +172,9 @@ fun SettingsScreen(onBack: () -> Unit, onChangeServer: () -> Unit) {
             GroupItem(5, 6,
                 leading = { Icon(Sym.Code, null) },
                 headline = { Text("Renderer") },
-                supporting = {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty", dev.jwise.rhubarb.Renderer.Xterm to "xterm.js").forEachIndexed { i, (v, label) ->
-                            SegmentedButton(selected = renderer == v, onClick = { st.setRenderer(v) },
-                                shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(label) }
-                        }
-                    }
-                })
+                supporting = { Text("Snapshot suits E Ink; the others stream") })
+            ChoiceRow(listOf(dev.jwise.rhubarb.Renderer.Snapshot to "Snapshot", dev.jwise.rhubarb.Renderer.Ghostty to "Ghostty",
+                dev.jwise.rhubarb.Renderer.Xterm to "xterm.js"), renderer) { st.setRenderer(it) }
 
             SectionHeader("Server")
             val info = serverInfo
@@ -276,4 +238,32 @@ private fun FlagItem(index: Int, count: Int, flag: dev.jwise.rhubarb.Settings.Fl
         headline = { Text(title) },
         supporting = { Text(detail) },
         trailing = { Switch(on, onCheckedChange = { flag.set(it) }) })
+}
+
+/**
+ * A choice under a settings row, full width from the 16 dp inset (not squeezed beside the row's
+ * icon): equal outlined buttons, the chosen one filled black, labels on one line, no check mark.
+ */
+@Composable
+private fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { (v, label) ->
+            val on = v == selected
+            androidx.compose.material3.OutlinedButton(
+                onClick = { onSelect(v) },
+                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(if (on) 2.dp else 1.dp, Ink),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (on) Ink else Paper, contentColor = if (on) Paper else Ink),
+            ) {
+                Text(label, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
 }
