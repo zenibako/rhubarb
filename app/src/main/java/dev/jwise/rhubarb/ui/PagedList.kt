@@ -64,7 +64,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.jwise.rhubarb.R
@@ -116,28 +118,37 @@ fun PagedColumn(
     reverseLayout: Boolean = false,
     verticalArrangement: Arrangement.Vertical = if (reverseLayout) Arrangement.Bottom else Arrangement.Top,
     scrollbar: Boolean = true,
+    /** Called after every page turn (swipe, ▲/▼, jump), e.g. to stop following the newest item. */
+    onPaged: () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val scrollable by remember { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
     var viewport by remember { mutableStateOf(0) }
-    fun page(direction: Int) = scope.launch {
-        if (reverseLayout) { state.scrollBy(-direction * (viewport * 0.85f)); return@launch }
+    suspend fun turnPage(direction: Int) {
+        if (reverseLayout) { state.scrollBy(-direction * (viewport * 0.85f)); return }
         val info = state.layoutInfo
         val visible = info.visibleItemsInfo
-        if (visible.isEmpty()) return@launch
+        if (visible.isEmpty()) return
+        val first = visible.first()
         if (direction > 0) {
             // The first row that isn't wholly on screen becomes the top row: no row is ever cut.
             val cut = visible.firstOrNull { it.offset + it.size > info.viewportEndOffset }
-            val next = cut?.index ?: (visible.last().index + 1)
-            state.scrollToItem(if (next <= visible.first().index) visible.first().index + 1 else next)
+            // A row taller than the screen is read a screen at a time instead of skipped.
+            if (cut != null && cut.index == first.index) { state.scrollBy(viewport * 0.85f); return }
+            state.scrollToItem(cut?.index ?: (visible.last().index + 1))
         } else {
-            // Back a screen, then line the top up with the start of a row.
+            // Back a screen, then line the top up with the start of a row (unless that row is
+            // taller than the screen, which is then read a screen at a time).
             state.scrollBy(-(viewport * 0.85f))
             state.layoutInfo.visibleItemsInfo.firstOrNull()?.let { f ->
-                if (f.offset < 0) state.scrollToItem(f.index + 1)
+                if (f.offset < 0 && f.size <= viewport) state.scrollToItem(f.index + 1)
             }
         }
+    }
+    fun page(direction: Int) = scope.launch {
+        turnPage(direction)
+        onPaged()
     }
     val bar = scrollbar && scrollable
     // The list sizes the box (filling it when the caller fills, wrapping a short list in a sheet);
@@ -159,12 +170,14 @@ fun PagedColumn(
                     val n = state.layoutInfo.totalItemsCount
                     if (n == 0) return@launch
                     state.scrollToItem(if (toEnd != reverseLayout) n - 1 else 0, if (toEnd != reverseLayout) Int.MAX_VALUE else 0)
+                    onPaged()
                 }
             },
             onJump = { f ->
                 scope.launch {
                     val n = state.layoutInfo.totalItemsCount
                     if (n > 0) state.scrollToItem(((if (reverseLayout) 1 - f else f) * (n - 1)).toInt().coerceIn(0, n - 1))
+                    onPaged()
                 }
             },
         ) }
@@ -217,15 +230,6 @@ fun PagedScrollColumn(
             content,
             Modifier.padding(end = if (bar) ScrollbarWidth else 0.dp).onSizeChanged { viewport = it.height }
                 .pageOnDrag(scrollable) { page(it) }
-                // Blank out a row cut by the bottom edge (and a heading left alone above it):
-                // a page shows whole rows only, as MMD's lists do.
-                .drawWithContent {
-                    drawContent()
-                    // Everything from where the next page starts is blanked on this one.
-                    val v = state.value
-                    val cut = ((tops.nextStart(v, size.height.toInt()) ?: return@drawWithContent) - v).toFloat()
-                    if (cut > 0f && cut < size.height) drawRect(Paper, Offset(0f, cut), Size(size.width, size.height - cut))
-                }
                 .verticalScroll(state, enabled = false),
         ) { measurables, c ->
             val ps = measurables.map { it.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)) }
@@ -247,6 +251,22 @@ fun PagedScrollColumn(
                 ps.forEach { it.placeRelative(0, yy); yy += it.height }
             }
         }
+        // Blank out everything from where the next page starts (a row cut by the bottom edge, and
+        // a heading left alone above it): a page shows whole rows only, as MMD's lists do. The
+        // blank also takes taps and hides the rows from accessibility, so nothing unseen is hit.
+        Box(
+            Modifier.matchParentSize().padding(end = if (bar) ScrollbarWidth else 0.dp)
+                .layout { m, c ->
+                    val v = state.value
+                    val cut = tops.nextStart(v, c.maxHeight)?.let { it - v }?.coerceIn(0, c.maxHeight) ?: c.maxHeight
+                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, c.maxHeight - cut))
+                    layout(c.maxWidth, c.maxHeight) { p.place(0, cut) }
+                }
+                .background(Paper)
+                .clearAndSetSemantics {}
+                .pageOnDrag(scrollable) { page(it) }
+                .pointerInput(Unit) { detectTapGestures { } },
+        )
         if (bar) Row(Modifier.matchParentSize()) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); PillScrollbar(
             atStart = state.value == 0,
             atEnd = state.value >= state.maxValue,
@@ -301,7 +321,8 @@ fun ThinScrollbar(fraction: () -> Pair<Float, Float>, modifier: Modifier = Modif
         if (len >= 1f) return@Canvas
         val r = CornerRadius(size.width / 2, size.width / 2)
         drawRoundRect(Ink, Offset.Zero, size, r, style = Stroke(1.dp.toPx()))
-        val h = max(size.height * len, 12f)
+        if (size.height <= 0f) return@Canvas
+        val h = max(size.height * len, 12f).coerceAtMost(size.height)
         drawRoundRect(Ink, Offset(0f, (size.height * start).coerceIn(0f, size.height - h)), Size(size.width, h), r)
     }
 }
@@ -333,8 +354,9 @@ private fun PillScrollbar(
         ) {
             val r = CornerRadius(size.width / 2, size.width / 2)
             drawRoundRect(Ink, Offset.Zero, size, r, style = Stroke(1.dp.toPx()))
+            if (size.height <= 0f) return@Canvas
             val (start, len) = fraction()
-            val h = max(size.height * len, 16f)
+            val h = max(size.height * len, 16f).coerceAtMost(size.height)
             val top = (size.height * start).coerceIn(0f, size.height - h)
             drawRoundRect(Ink, Offset(0f, top), Size(size.width, h), r)
         }

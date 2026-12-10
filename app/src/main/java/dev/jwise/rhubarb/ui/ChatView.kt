@@ -116,7 +116,9 @@ fun ChatView(
             return@Box
         }
         // A conversation pages like the stock Messages app: no scrollbar, one swipe per page.
+        // Paging is programmatic (no drag interaction), so decide following here.
         PagedColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, scrollbar = false,
+            onPaged = { if (restored) follow = atBottom() },
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
             if (working) item(key = "working") {
