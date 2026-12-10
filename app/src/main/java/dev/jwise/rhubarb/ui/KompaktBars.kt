@@ -41,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.drawBehind
@@ -108,7 +110,7 @@ private val TopBarBottom = androidx.compose.runtime.mutableIntStateOf(0)
 /** How far sheets and menus keep down: below the top bar's rule, as measured, or its nominal height. */
 @Composable
 private fun belowTopBar(): androidx.compose.ui.unit.Dp {
-    val nominal = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+    val nominal = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
         Kompakt.BarHeight + Kompakt.BarRule
     val measured = with(androidx.compose.ui.platform.LocalDensity.current) { TopBarBottom.intValue.toDp() }
     return androidx.compose.ui.unit.max(nominal, measured)
