@@ -44,6 +44,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -231,5 +233,26 @@ fun KompaktSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.
                 content = content,
             )
         }
+    }
+}
+
+/**
+ * A still stand-in for Material's spinning and sliding loading indicators, which animate forever
+ * (E Ink would flash on every frame): three dots in a [size] box, drawn once.
+ */
+@Composable
+fun StillLoading(modifier: Modifier = Modifier, size: Dp = 24.dp, color: androidx.compose.ui.graphics.Color = Ink) {
+    Canvas(modifier.size(size).semantics { contentDescription = "Loading" }) {
+        val r = this.size.minDimension / 10f
+        for (k in -1..1) drawCircle(color, r, center.copy(x = center.x + k * r * 3f))
+    }
+}
+
+/** The still stand-in for an indeterminate bar: a 2 dp dotted line. */
+@Composable
+fun StillLoadingBar(modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = Ink) {
+    Canvas(modifier.height(4.dp).semantics { contentDescription = "Loading" }) {
+        drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
     }
 }

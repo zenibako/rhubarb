@@ -135,7 +135,7 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Downloading $name…", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (progress > 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else StillLoadingBar(Modifier.fillMaxWidth())
                     TextButton(onClick = { job?.cancel(); fetching = null }) { Text("Cancel") }
                 }
                 return@Column
@@ -156,7 +156,7 @@ fun DownloadSheet(h: RexHub, sessionId: String, blockId: String, startPath: Stri
                 FilterChip(selected = showHidden, onClick = { showHidden = !showHidden }, label = { Text("Hidden files") })
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+            if (loading) StillLoadingBar(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
             val l = listing
             if (l != null && l.status == "ok") {
                 val dirs = l.dirs.filter { showHidden || !it.startsWith('.') }

@@ -20,5 +20,6 @@ Ghostty's terminal engine (MIT). The QR scanner is ZXing and zxing-android-embed
 
 Kompakt edition (zenibako/rhubarb): an E Ink restyle for the Mudita Kompakt following the
 Mudita Mindful Design (MMD, https://github.com/mudita/MMD, Apache 2.0) look and the
-kompakt-eink-ui rules in zenibako/MMD. Lato fonts (SIL Open Font License 1.1) are copied from MMD.
+kompakt-eink-ui rules in zenibako/MMD. Lato fonts (SIL Open Font License 1.1) are copied from MMD;
+their copyright notice and the full licence ship in the app as assets/licenses/Lato-OFL.txt.
 The launcher glyph is Lucide's "sprout" (ISC).

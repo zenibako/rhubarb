@@ -33,7 +33,7 @@ fun UploadPill(p: RexUpload.Progress, modifier: Modifier = Modifier, onCancel: (
         ) {
             when (p) {
                 is RexUpload.Progress.Sending -> {
-                    if (p.fraction <= 0f) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.5.dp)
+                    if (p.fraction <= 0f) StillLoading(size = 18.dp, color = androidx.compose.material3.LocalContentColor.current)
                     else CircularProgressIndicator(progress = { p.fraction }, modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp)
                     Text(
                         if (p.count > 1) "Sending ${p.index + 1} of ${p.count}" else if (p.fraction >= 1f) "Finishing…" else "Sending",

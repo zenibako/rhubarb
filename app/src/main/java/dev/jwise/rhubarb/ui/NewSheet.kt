@@ -144,7 +144,7 @@ fun NewSheet(
                 TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { create() }, enabled = !busy) {
-                    if (busy) LoadingIndicator(Modifier.size(20.dp)) else Text("Create")
+                    if (busy) StillLoading(size = 20.dp, color = androidx.compose.material3.LocalContentColor.current) else Text("Create")
                 }
             }
         }
@@ -192,7 +192,7 @@ private fun FolderBrowser(
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
         when {
             error != null -> item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-            shown == null -> item { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { LoadingIndicator() } }
+            shown == null -> item { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { StillLoading() } }
             shown.isEmpty() -> item { Text("No folders here", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(shown, key = { it }) { d ->
                 ListItem(

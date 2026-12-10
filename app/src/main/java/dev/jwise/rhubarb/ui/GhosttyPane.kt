@@ -1,6 +1,7 @@
 package dev.jwise.rhubarb.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -72,7 +73,7 @@ fun GhosttyPane(
     BoxWithConstraints(Modifier.fillMaxSize().background(bg)) {
         val snap = snapshot
         if (snap == null) {
-            ContainedLoadingIndicator(Modifier.align(Alignment.Center))
+            StillLoading(Modifier.align(Alignment.Center), size = 40.dp)
             return@BoxWithConstraints
         }
         val width = if (fitToWidth) maxWidth * zoom.coerceAtLeast(1f) else maxWidth
@@ -84,6 +85,8 @@ fun GhosttyPane(
                 fitSnapshotToCanvas = fitToWidth,
                 fitWidth = true,
                 clientSelectionOnly = true,
+                // Grey over a light page, light over a dark one (a Mac theme can bring a black page).
+                selectionBackgroundColor = if (bg.luminance() < 0.5f) Color(0x99FFFFFF) else Color(0x55000000),
                 selection = selection,
                 onSelectionChange = { selection = it },
                 onSelectionChanged = { selectedText = it?.text },

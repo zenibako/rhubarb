@@ -291,7 +291,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                         }
                     }
                 } else if (sessions.isEmpty() && conn !is ConnState.Connected) {
-                    item { Centered { ContainedLoadingIndicator() } }
+                    item { Centered { StillLoading(size = 40.dp) } }
                 }
 
                 // The demo says so, and offers the way to a real Mac.
@@ -555,7 +555,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                         l?.progress?.let { pct ->
                                             val c = if (l.progressError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                                             val m = Modifier.padding(top = 6.dp).fillMaxWidth()
-                                            if (pct < 0) androidx.compose.material3.LinearProgressIndicator(m, color = c)
+                                            if (pct < 0) StillLoadingBar(m, color = c)
                                             else androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = m, color = c)
                                         }
                                     }
@@ -569,11 +569,16 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                                 if (p.multi) MenuItem("Rename pane", Sym.Edit) { menuFor = null; renaming = Rename(p.sessionId, p.windowId, p.label, p.blockId) }
                                 MenuItem(if (isPinned) "Unpin" else "Pin to top", Sym.PushPin) { menuFor = null; app.settings.togglePin(p.blockId) }
                                 // Moves the tab in the Mac's order too.
-                                if (wi > 0) MenuItem("Move up", Sym.ArrowUpward) {
-                                    menuFor = null; act("move it") { it.moveWindow(p.sessionId, p.windowId, wins[wi - 1].windowId) }
+                                // By the rows as shown (pinned first), like the old drag: up goes before the
+                                // row above's tab, down goes after the row below's.
+                                val above = sPanes.take(i).lastOrNull { it.windowId != p.windowId }
+                                val below = sPanes.drop(i + 1).firstOrNull { it.windowId != p.windowId }
+                                if (above != null) MenuItem("Move up", Sym.ArrowUpward) {
+                                    menuFor = null; act("move it") { it.moveWindow(p.sessionId, p.windowId, above.windowId) }
                                 }
-                                if (wi in 0 until wins.size - 1) MenuItem("Move down", Sym.ArrowDownward) {
-                                    menuFor = null; act("move it") { it.moveWindow(p.sessionId, p.windowId, wins.getOrNull(wi + 2)?.windowId) }
+                                if (below != null) MenuItem("Move down", Sym.ArrowDownward) {
+                                    val order = wins.map { it.windowId }.filter { it != p.windowId }
+                                    menuFor = null; act("move it") { it.moveWindow(p.sessionId, p.windowId, order.getOrNull(order.indexOf(below.windowId) + 1)) }
                                 }
                                 // Read / unread, as in a mail app: for a pane that asked, finished or failed.
                                 if (unread(p)) MenuItem("Mark as read", Sym.Check) {
@@ -708,7 +713,7 @@ private fun NewDialog(
         },
         confirmButton = {
             TextButton(onClick = { onCreate(name) }, enabled = !busy) {
-                if (busy) LoadingIndicator(Modifier.size(20.dp)) else Text(confirm)
+                if (busy) StillLoading(size = 20.dp, color = androidx.compose.material3.LocalContentColor.current) else Text(confirm)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
@@ -769,7 +774,7 @@ private fun BoardCard(
             val msg = top?.msg?.ifBlank { null } ?: top?.title?.ifBlank { null }
             if (prompt == null) msg?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = if (group == "Working") 2 else 4, overflow = TextOverflow.Ellipsis) }
             l?.progress?.let { pct ->
-                if (pct < 0) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (pct < 0) StillLoadingBar(Modifier.fillMaxWidth())
                 else androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
             }
             if (prompt != null && prompt.answers.isNotEmpty()) {

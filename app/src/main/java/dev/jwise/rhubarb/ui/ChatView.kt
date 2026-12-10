@@ -107,7 +107,7 @@ fun ChatView(
             // Material's expressive loader while the conversation loads, as when a terminal connects.
             Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (status?.startsWith("Loading") == true) {
-                    androidx.compose.material3.ContainedLoadingIndicator()
+                    StillLoading(size = 40.dp)
                     Spacer(Modifier.size(16.dp))
                 }
                 Text(status ?: "No messages yet", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -120,7 +120,7 @@ fun ChatView(
             verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
             if (working) item(key = "working") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
-                    androidx.compose.material3.LoadingIndicator(Modifier.size(24.dp))
+                    StillLoading()
                     Spacer(Modifier.width(10.dp))
                     Text("Working…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

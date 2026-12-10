@@ -1,6 +1,7 @@
 package dev.jwise.rhubarb.ui
 
 import android.view.KeyEvent
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -60,6 +63,10 @@ fun SnapshotPane(
     textSize: Int,
     /** Changes when Rex reports something new about the pane (program status, title). */
     liveKey: Any? = null,
+    /** False while something covers the pane (the conversation view): the volume keys are left alone. */
+    active: Boolean = true,
+    /** A tap on plain text (not a link): Tap to type. Long-press still selects. */
+    onTap: () -> Unit = {},
     onStatus: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -67,21 +74,25 @@ fun SnapshotPane(
     var loaded by remember(blockId) { mutableIntStateOf(-1) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val readLock = remember(blockId) { kotlinx.coroutines.sync.Mutex() }
+    var readFailed by remember(blockId) { mutableStateOf(false) }
 
     /** One read. A quiet read (not asked for) changes nothing unless the text did, and only follows
      *  the end if you were already there, so a still screen never redraws for nothing. */
-    suspend fun read(quiet: Boolean) {
+    // Reads run one at a time, so an older read can never land after a newer one.
+    suspend fun read(quiet: Boolean) = readLock.withLock {
         try {
             val fresh = h.paneText(sessionId, blockId).split('\n')
-            if (quiet && fresh == lines) return
+            // Clear only a status this pane set, not someone else's (a failed send).
+            if (readFailed) { readFailed = false; onStatus(null) }
+            if (quiet && fresh == lines) return@withLock
             val atEnd = !list.canScrollForward
             lines = fresh
-            onStatus(null)
             if (lines.isNotEmpty() && (!quiet || atEnd)) list.scrollToItem(lines.size - 1, Int.MAX_VALUE)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!quiet) onStatus("Couldn't read the pane: ${e.message ?: e.javaClass.simpleName}")
+            if (!quiet) { readFailed = true; onStatus("Couldn't read the pane: ${e.message ?: e.javaClass.simpleName}") }
         }
     }
 
@@ -116,7 +127,8 @@ fun SnapshotPane(
         color = Ink,
     )
 
-    DisposableEffect(list, rowPx) {
+    DisposableEffect(list, rowPx, active) {
+        if (!active) return@DisposableEffect onDispose {}
         VolumeKeys.handler = { direction ->
             scope.launch {
                 // A page is the visible rows less one, so the last line stays for context.
@@ -134,7 +146,9 @@ fun SnapshotPane(
                 Text("Reading the pane…", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
             SelectionContainer {
-                LazyColumn(Modifier.fillMaxWidth().height(with(density) { (rows * rowPx).toDp() }), state = list) {
+                LazyColumn(Modifier.fillMaxWidth().height(with(density) { (rows * rowPx).toDp() })
+                    // Links take their own taps first; what is left over opens the keyboard.
+                    .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }, state = list) {
                     itemsIndexed(lines) { _, line ->
                         Text(
                             linkify(line.ifEmpty { " " }),

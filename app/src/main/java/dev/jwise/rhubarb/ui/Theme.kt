@@ -41,12 +41,13 @@ fun RexTheme(content: @Composable () -> Unit) {
 
 data class TermPalette(val bg: String, val fg: String, val cursor: String, val ansi: List<String>)
 
-// E Ink: every colour prints black; the two "white" slots stay light enough for reverse video.
+// E Ink greys: colours print a dark grey, so text in colour still reads on white and black
+// text still reads on a coloured background; the "white" slots stay light for reverse video.
 val TermLight = TermPalette(
     bg = "FFFFFF", fg = "000000", cursor = "000000",
     ansi = listOf(
-        "000000", "000000", "000000", "000000", "000000", "000000", "000000", "C8C8C8",
-        "000000", "000000", "000000", "000000", "000000", "000000", "000000", "FFFFFF",
+        "000000", "6E6E6E", "6E6E6E", "6E6E6E", "6E6E6E", "6E6E6E", "6E6E6E", "C8C8C8",
+        "505050", "6E6E6E", "6E6E6E", "6E6E6E", "6E6E6E", "6E6E6E", "6E6E6E", "FFFFFF",
     ),
 )
 val TermDark = TermPalette(

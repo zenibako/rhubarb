@@ -561,9 +561,9 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                             KompaktMenuItem("Share output", Sym.Share,
                                 onClick = { run("share it") { sharePaneText(ctx, h, sessionId, blockId, window?.label ?: "Terminal") } })
                             KompaktMenuItem("Clear screen", Sym.ClearAll,
-                                onClick = { run("clear it") { h.clearPane(sessionId, blockId) } })
+                                onClick = { run("clear it") { h.clearPane(sessionId, blockId); snapTick++ } })
                             KompaktMenuItem("Reset terminal", Sym.RestartAlt,
-                                onClick = { run("reset it") { h.resetPane(sessionId, blockId) } })
+                                onClick = { run("reset it") { h.resetPane(sessionId, blockId); snapTick++ } })
                         }
                     }
                 },
@@ -578,13 +578,15 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                     bl.progressPaused -> MaterialTheme.colorScheme.outline
                     else -> MaterialTheme.colorScheme.primary
                 }
-                if (pct < 0) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = color)
+                if (pct < 0) StillLoadingBar(Modifier.fillMaxWidth(), color = color)
                 else androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth(), color = color)
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (snapshotMode) {
                     SnapshotPane(h, sessionId, blockId, tick = snapTick + readTick, textSize = snapTextSize,
-                        liveKey = listOf(bl?.top?.state, bl?.top?.updatedAt, bl?.title), onStatus = { status = it })
+                        liveKey = listOf(bl?.top?.state, bl?.top?.updatedAt, bl?.title), active = !showChat,
+                        onTap = { if (app.settings.tapToType.value.value) { if (compose) runCatching { messageFocus.requestFocus() } else inputView.showKeyboard() } },
+                        onStatus = { status = it })
                 } else if (useGhostty) {
                     GhosttyPane(
                         ghostty = ghostty, zoom = zoom, fitToWidth = !owned, background = palette.bg,
