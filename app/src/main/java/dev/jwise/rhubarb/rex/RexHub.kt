@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -58,9 +61,10 @@ data class BlockLive(
     val progressError: Boolean = false,
     val progressPaused: Boolean = false,
 ) {
-    /** The most attention-worthy record. */
-    val top: ProgramStatus?
-        get() = statuses.values.maxWithOrNull(compareBy<ProgramStatus>({ rank(it.state) }, { it.updatedAt ?: "" }))
+    /** The most attention-worthy record (worked out once; lists read it many times per pane). */
+    val top: ProgramStatus? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        statuses.values.maxWithOrNull(compareBy<ProgramStatus>({ rank(it.state) }, { it.updatedAt ?: "" }))
+    }
     companion object {
         fun rank(s: String) = when (s) { "blocked" -> 5; "error" -> 4; "working" -> 3; "done" -> 2; else -> 1 }
     }
@@ -108,6 +112,8 @@ fun parseView(v: JsonObject): SessionInfo {
 }
 
 const val TERMINAL = "com.superlogical.terminal"
+/** How many panes are read at once when filling in titles and statuses. */
+private const val REFRESH_AT_ONCE = 6
 
 /**
  * Keeps a live picture of a Rex server: every session's layout plus each terminal's
@@ -144,16 +150,21 @@ class RexHub(
     fun stop() { control.stop(); eventsJob?.cancel(); eventsJob = null }
 
     private suspend fun onConnected(c: RexControl, st: ConnState.Connected) {
-        if (st.resumed) return // server kept our attachments; events lost while away are refreshed below anyway
+        if (st.resumed) {
+            // The server kept our attachments, but events sent while the link was down are gone:
+            // read every pane's status again so nothing that changed meanwhile is missed.
+            scope.launch { refreshAllLive() }
+            return
+        }
         // event_scope=all also delivers block_event from every session (statuses, bells, notifications).
         c.callNow("session.attach_all", buildJsonObject { put("event_scope", "all") })
         val list = c.callNow("session.list")!!.jsonObject["sessions"]!!.jsonArray
-        val sessions = mutableListOf<SessionInfo>()
-        for (s in list) {
-            val sid = s.jsonObject["session_id"]!!.jsonPrimitive.content
-            // Full attach is needed for data connections (terminal output) later.
-            val att = c.callNow("session.attach", buildJsonObject { put("session_id", sid) })!!.jsonObject
-            sessions += parseView(att["view"]!!.jsonObject)
+        // Full attach is needed for data connections (terminal output) later. All sessions at once.
+        val sessions = kotlinx.coroutines.coroutineScope {
+            list.map { s ->
+                val sid = s.jsonObject["session_id"]!!.jsonPrimitive.content
+                async { parseView(c.callNow("session.attach", buildJsonObject { put("session_id", sid) })!!.jsonObject["view"]!!.jsonObject) }
+            }.awaitAll()
         }
         _sessions.value = sessions
         scope.launch { refreshAllLive() }
@@ -163,11 +174,11 @@ class RexHub(
     suspend fun refreshAll() {
         try {
             val list = control.call("session.list")!!.jsonObject["sessions"]!!.jsonArray
-            val sessions = mutableListOf<SessionInfo>()
-            for (s in list) {
-                val sid = s.jsonObject["session_id"]!!.jsonPrimitive.content
-                val att = control.call("session.attach", buildJsonObject { put("session_id", sid) })!!.jsonObject
-                sessions += parseView(att["view"]!!.jsonObject)
+            val sessions = kotlinx.coroutines.coroutineScope {
+                list.map { s ->
+                    val sid = s.jsonObject["session_id"]!!.jsonPrimitive.content
+                    async { parseView(control.call("session.attach", buildJsonObject { put("session_id", sid) })!!.jsonObject["view"]!!.jsonObject) }
+                }.awaitAll()
             }
             _sessions.value = sessions
             refreshAllLive()
@@ -331,35 +342,55 @@ class RexHub(
         try { control.call("client.set_label", buildJsonObject { put("label", label) }) } catch (_: Exception) {}
     }
 
+    /**
+     * Read every terminal's title, status, folder and program. Panes are read several at a time
+     * (each pane's four calls together) and published in one go, so a server with many panes
+     * fills in after a few round trips instead of four per pane, one after another.
+     */
     suspend fun refreshAllLive() {
-        for (s in _sessions.value) for (w in s.windows) for (b in w.blocks) if (b.creator == TERMINAL) refreshBlock(s.sessionId, b.blockId)
+        val blocks = _sessions.value.flatMap { s -> s.windows.flatMap { w -> w.blocks.filter { it.creator == TERMINAL }.map { s.sessionId to it.blockId } } }
+        if (blocks.isEmpty()) return
+        val gate = kotlinx.coroutines.sync.Semaphore(REFRESH_AT_ONCE)
+        val read = kotlinx.coroutines.coroutineScope {
+            blocks.map { (sid, bid) -> async { gate.withPermit { readBlock(sid, bid)?.let { bid to it } } } }.awaitAll().filterNotNull()
+        }
+        _live.update { cur -> cur + read.associate { (bid, r) -> bid to r(cur[bid]) } }
     }
 
     suspend fun refreshBlock(sessionId: String, blockId: String) {
-        try {
-            val title = control.blockCall(sessionId, blockId, "$TERMINAL.title")?.jsonObject?.get("title")?.jsonPrimitive?.contentOrNull ?: ""
-            val recs = control.blockCall(sessionId, blockId, "$TERMINAL.program_status")?.jsonObject?.get("records") as? JsonArray
-            val statuses = recs?.associate { r ->
+        val r = readBlock(sessionId, blockId) ?: return
+        _live.update { it + (blockId to r(it[blockId])) }
+    }
+
+    /**
+     * One terminal's title, status, folder and program, asked for together. Returns how to apply
+     * them to what's known (keeping progress, which only arrives as events), or null if it failed.
+     */
+    private suspend fun readBlock(sessionId: String, blockId: String): ((BlockLive?) -> BlockLive)? = try {
+        kotlinx.coroutines.coroutineScope {
+            val title = async { control.blockCall(sessionId, blockId, "$TERMINAL.title")?.jsonObject?.get("title")?.jsonPrimitive?.contentOrNull ?: "" }
+            val recs = async { control.blockCall(sessionId, blockId, "$TERMINAL.program_status")?.jsonObject?.get("records") as? JsonArray }
+            val pwd = async { runCatching { control.blockCall(sessionId, blockId, "$TERMINAL.pwd")?.jsonObject?.get("pwd")?.jsonPrimitive?.contentOrNull }.getOrNull() }
+            val fg = async { runCatching { control.blockCall(sessionId, blockId, "$TERMINAL.process")?.jsonObject?.get("foreground") as? JsonObject }.getOrNull() }
+            val statuses = recs.await()?.associate { r ->
                 val ro = r.jsonObject; val id = ro["id"]?.jsonPrimitive?.contentOrNull ?: ""
                 id to parseStatus(id, ro)
             } ?: emptyMap()
-            val pwd = try {
-                control.blockCall(sessionId, blockId, "$TERMINAL.pwd")?.jsonObject?.get("pwd")?.jsonPrimitive?.contentOrNull
-            } catch (e: Exception) { null }
-            val fg = try {
-                control.blockCall(sessionId, blockId, "$TERMINAL.process")?.jsonObject?.get("foreground") as? JsonObject
-            } catch (e: Exception) { null }
-            _live.update {
-                it + (blockId to BlockLive(
-                    title, pwd,
-                    processName = fg?.get("name")?.jsonPrimitive?.contentOrNull,
-                    processPath = fg?.get("path")?.jsonPrimitive?.contentOrNull,
+            val t = title.await(); val p = pwd.await(); val f = fg.await()
+            val apply: (BlockLive?) -> BlockLive = { old ->
+                (old ?: BlockLive()).copy(
+                    title = t, pwd = p,
+                    processName = f?.get("name")?.jsonPrimitive?.contentOrNull,
+                    processPath = f?.get("path")?.jsonPrimitive?.contentOrNull,
                     statuses = statuses,
-                ))
+                )
             }
-        } catch (e: Exception) {
-            Log.w("RexHub", "refresh $blockId: ${e.message}")
+            apply
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("RexHub", "refresh $blockId: ${e.message}"); null
     }
 
     private suspend fun refreshView(sessionId: String, minRevision: Long) {

@@ -23,6 +23,12 @@ object PromptAnswers {
     /** When each pane's current menu was first seen, keyed by block and question. */
     private val firstSeen = ConcurrentHashMap<String, Long>()
 
+    /** As [read], from screen rows the caller already has (the terminal drawn on this phone). */
+    fun readLines(blockId: String, lines: List<String>): ClaudeScreen =
+        ClaudeScreenReader.read(lines).also { s ->
+            s.prompt?.let { firstSeen.putIfAbsent(blockId + "\u0000" + it.question, SystemClock.elapsedRealtime()) }
+        }
+
     suspend fun read(h: RexHub, sid: String, blockId: String): ClaudeScreen? = try {
         ClaudeScreenReader.read(h.screenTail(sid, blockId)).also { s ->
             s.prompt?.let { firstSeen.putIfAbsent(blockId + "\u0000" + it.question, SystemClock.elapsedRealtime()) }

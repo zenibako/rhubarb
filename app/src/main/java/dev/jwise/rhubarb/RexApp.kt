@@ -41,6 +41,15 @@ class RexApp : Application() {
         settings = Settings(this)
         notifier = Notifier(this)
         notifier.createChannels()
+        // Reconnect as soon as a network is back, instead of waiting out the retry delay.
+        runCatching {
+            getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) { _hub.value?.control?.retryNow() }
+                })
+        }
+        // Load the terminal's native library ahead of the first pane, off the main thread.
+        scope.launch { runCatching { dev.jwise.rhubarb.ghostty.GhosttyBridge.preload() } }
     }
 
     private val prefs get() = getSharedPreferences("rex", Context.MODE_PRIVATE)
@@ -95,6 +104,9 @@ class RexApp : Application() {
             // the app came back meanwhile).
             scope.launch {
                 kotlinx.coroutines.withTimeoutOrNull(3_000) { dev.jwise.rhubarb.agent.ChatFollowers.closeAll(h) }
+                // Keep the connection a little while: switching to another app and straight back
+                // then finds everything as it was, instead of connecting and loading from scratch.
+                kotlinx.coroutines.delay(LINGER_MS)
                 synchronized(this@RexApp) {
                     if (holds == 0 && _hub.value === h) { h.stop(); _hub.value = null; reconcileJob?.cancel(); notifier.cancelAllWorking() }
                 }
@@ -117,6 +129,8 @@ class RexApp : Application() {
     }
 
     companion object {
+        /** How long the connection is kept after the app leaves the screen (with alerts off). */
+        private const val LINGER_MS = 30_000L
         lateinit var instance: RexApp
             private set
     }

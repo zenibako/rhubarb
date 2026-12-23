@@ -76,6 +76,7 @@ import dev.jwise.rhubarb.RexApp
 import dev.jwise.rhubarb.rex.ConnState
 import dev.jwise.rhubarb.rex.TERMINAL
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
 /** A tab row held and being dragged: where it started, how far it's moved, and where it would land. */
@@ -100,7 +101,12 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
     val app = RexApp.instance
     val hub by app.hub.collectAsState()
     val sessions by (hub?.sessions ?: remember { MutableStateFlow(emptyList()) }).collectAsState()
-    val live by (hub?.live ?: remember { MutableStateFlow(emptyMap()) }).collectAsState()
+    // Pane titles and statuses can change many times a second (agents retitle as they work). Home
+    // takes at most a few updates a second, so a busy server doesn't rebuild the lists per event.
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    val live by remember(hub) {
+        hub?.live?.let { f -> kotlinx.coroutines.flow.merge(kotlinx.coroutines.flow.flowOf(f.value), f.sample(150)) } ?: MutableStateFlow(emptyMap())
+    }.collectAsState(hub?.live?.value ?: emptyMap())
     val conn by (hub?.state ?: remember { MutableStateFlow(ConnState.Idle) }).collectAsState()
     val hostLabel by app.settings.hostLabel.collectAsState()
     val scope = rememberCoroutineScope()
@@ -155,10 +161,12 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
         }
     }
 
-    val panes = sessions.flatMap { s ->
-        s.windows.flatMap { w ->
-            val terms = w.blocks.filter { it.creator == TERMINAL }
-            terms.map { b -> Pane(s.sessionId, w.windowId, b.blockId, s.label, w.label, b.label, terms.size > 1) }
+    val panes = remember(sessions) {
+        sessions.flatMap { s ->
+            s.windows.flatMap { w ->
+                val terms = w.blocks.filter { it.creator == TERMINAL }
+                terms.map { b -> Pane(s.sessionId, w.windowId, b.blockId, s.label, w.label, b.label, terms.size > 1) }
+            }
         }
     }
     val attention = panes.filter { live[it.blockId]?.top?.state == "blocked" }
@@ -170,7 +178,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                 dev.jwise.rhubarb.agent.HelperAgents.path(l?.pwd))
         })
     }
-    val byId = panes.associateBy { it.blockId }
+    val byId = remember(panes) { panes.associateBy { it.blockId } }
     /** "Helper of Rhubarb" for a helper agent, naming its lead's tab. */
     fun helperLine(p: Pane): String? = helperOf[p.blockId]?.let { byId[it] }?.let { lead ->
         "Helper of " + lead.window + if (lead.multi) " · ${lead.label}" else ""
@@ -210,9 +218,18 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
     LaunchedEffect(waitingKey, answerOn, boardOn, hub) {
         val h = hub
         if (!answerOn || !boardOn || h == null) { prompts = emptyMap(); return@LaunchedEffect }
-        prompts = attention.filter { programOf(live[it.blockId]).name in setOf("Claude Code", "Codex") }.mapNotNull { p ->
-            dev.jwise.rhubarb.agent.PromptAnswers.awaitPrompt(h, p.sessionId, p.blockId, 3_000)?.let { p.blockId to it }
-        }.toMap()
+        // All waiting panes at once, each card filled in as its menu is read: one pane with no menu
+        // (it waits out the 3s) no longer holds up the others' buttons.
+        val waiting = attention.filter { programOf(live[it.blockId]).name in setOf("Claude Code", "Codex") }
+        prompts = prompts.filterKeys { id -> waiting.any { it.blockId == id } }
+        kotlinx.coroutines.coroutineScope {
+            waiting.forEach { p ->
+                launch {
+                    val m = dev.jwise.rhubarb.agent.PromptAnswers.awaitPrompt(h, p.sessionId, p.blockId, 3_000)
+                    prompts = if (m != null) prompts + (p.blockId to m) else prompts - p.blockId
+                }
+            }
+        }
     }
     var answeringIn by remember { mutableStateOf<String?>(null) }
     fun answer(p: Pane, mp: dev.jwise.rhubarb.agent.MenuPrompt, o: dev.jwise.rhubarb.agent.MenuOption) {
@@ -317,7 +334,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
 
                 if (boardOn) for ((group, list) in groups) {
                     item(key = "g:$group", contentType = KeepWithNext) { SectionHeader("$group · ${list.size}") }
-                    itemsIndexed(list, key = { _, p -> "b:$group:" + p.blockId }) { _, p ->
+                    itemsIndexed(list, key = { _, p -> "b:$group:" + p.blockId }, contentType = { _, _ -> "card" }) { _, p ->
                         val cardGroup = groupOf(p)
                         val clearable = cardGroup == "Finished" || cardGroup == "Failed"
                         // Right: pin or unpin. Left: clear a finished or failed card; send Esc to an agent
@@ -463,7 +480,7 @@ fun HomeScreen(onOpen: (String, String) -> Unit, onSettings: () -> Unit, onAddSe
                         }
                     }
                     if (!isCollapsed) {
-                        itemsIndexed(sPanes, key = { _, p -> p.blockId }) { i, p ->
+                        itemsIndexed(sPanes, key = { _, p -> p.blockId }, contentType = { _, _ -> "tab" }) { i, p ->
                             val l = live[p.blockId]; val top = l?.top; val prog = programOf(l)
                             val wins = s.windows
                             val wi = wins.indexOfFirst { it.windowId == p.windowId }

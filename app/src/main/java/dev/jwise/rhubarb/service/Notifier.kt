@@ -130,15 +130,20 @@ class Notifier(private val ctx: Context) {
 
     /** When each working pane started, for the notification's timer. */
     private val workingSince = ConcurrentHashMap<String, Long>()
+    private val workingPosted = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /**
      * The live "working" notification for [blockId]: silent and ongoing, with the program's progress
      * (or an indeterminate bar) and a timer. Android 16 shows it as a chip in the status bar.
      */
-    private fun postWorking(sessionId: String, blockId: String, hub: RexHub, who: String, msg: String) {
+    private fun postWorking(sessionId: String, blockId: String, hub: RexHub, who: String, msg: String, progressOnly: Boolean = false) {
         val app = RexApp.instance
         if (!app.settings.liveProgress.value.value || app.visibleBlockId == blockId) return
         val since = workingSince.getOrPut(blockId) { System.currentTimeMillis() }
+        // Programs can report progress many times a second; the notification takes one a second.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (progressOnly && now - (workingPosted[blockId] ?: 0L) < 1_000) return
+        workingPosted[blockId] = now
         val pct = hub.live.value[blockId]?.progress
         // (ProgressStyle has its own apply(), so no Kotlin apply {} here.)
         val style = NotificationCompat.ProgressStyle()
@@ -161,7 +166,7 @@ class Notifier(private val ctx: Context) {
     }
 
     private fun cancelWorking(blockId: String) {
-        workingSince.remove(blockId)
+        workingSince.remove(blockId); workingPosted.remove(blockId)
         NotificationManagerCompat.from(ctx).cancel(notifId(blockId, 4))
     }
 
@@ -185,7 +190,7 @@ class Notifier(private val ctx: Context) {
         val onScreen = app.visibleBlockId == blockId
         when (name) {
             "progress_report" -> hub.live.value[blockId]?.top?.takeIf { it.state == "working" }?.let { top ->
-                postWorking(sessionId, blockId, hub, top.app ?: "A program", top.msg ?: top.title ?: "")
+                postWorking(sessionId, blockId, hub, top.app ?: "A program", top.msg ?: top.title ?: "", progressOnly = true)
             }
             "child_exited" -> cancelWorking(blockId)
             "program_status_changed" -> {

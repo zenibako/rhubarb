@@ -220,13 +220,13 @@ fun Markdown(text: String, modifier: Modifier = Modifier) {
                 Text(b.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.horizontalScroll(rememberScrollState(), flingBehavior = NoFling).padding(10.dp), softWrap = false)
             }
-            is Md.Heading -> Text(inline(b.text, code, link), fontWeight = FontWeight.SemiBold,
+            is Md.Heading -> Text(remember(b.text, code, link) { inline(b.text, code, link) }, fontWeight = FontWeight.SemiBold,
                 style = if (b.level <= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
             is Md.ListItem -> Row {
                 Text(b.marker, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = (b.indent * 12).dp).width(24.dp))
-                Text(inline(b.text, code, link), style = MaterialTheme.typography.bodyLarge)
+                Text(remember(b.text, code, link) { inline(b.text, code, link) }, style = MaterialTheme.typography.bodyLarge)
             }
-            is Md.Para -> Text(inline(b.text, code, link), style = MaterialTheme.typography.bodyLarge)
+            is Md.Para -> Text(remember(b.text, code, link) { inline(b.text, code, link) }, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
