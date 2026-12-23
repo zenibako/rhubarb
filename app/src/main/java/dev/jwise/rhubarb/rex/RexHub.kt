@@ -387,6 +387,10 @@ class RexHub(
             }
             apply
         }
+    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+        // One pane's call took too long. It counts as cancellation, but rethrowing it would stop
+        // refreshAllLive's other reads and lose what they found.
+        Log.w("RexHub", "refresh $blockId: ${e.message}"); null
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
