@@ -34,6 +34,8 @@ class RexApp : Application() {
 
     /** Number of reasons to keep the connection open (UI visible, watcher service running). */
     private var holds = 0
+    /** Counts acquires, so a delayed shutdown from before the app last came back does nothing. */
+    private var acquires = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -92,7 +94,7 @@ class RexApp : Application() {
         (serverUrl ?: "Rex").removePrefix("https://").removePrefix("wss://").substringBefore('.').removeSuffix("-rex")
 
     @Synchronized fun acquire(): RexHub? {
-        holds++
+        holds++; acquires++
         return ensureHub()
     }
 
@@ -100,6 +102,7 @@ class RexApp : Application() {
         holds = (holds - 1).coerceAtLeast(0)
         if (holds == 0) {
             val h = _hub.value ?: return
+            val asOf = acquires
             // Close chat helpers on the Mac while the connection still works, then drop it (unless
             // the app came back meanwhile).
             scope.launch {
@@ -108,7 +111,7 @@ class RexApp : Application() {
                 // then finds everything as it was, instead of connecting and loading from scratch.
                 kotlinx.coroutines.delay(LINGER_MS)
                 synchronized(this@RexApp) {
-                    if (holds == 0 && _hub.value === h) { h.stop(); _hub.value = null; reconcileJob?.cancel(); notifier.cancelAllWorking() }
+                    if (holds == 0 && acquires == asOf && _hub.value === h) { h.stop(); _hub.value = null; reconcileJob?.cancel(); notifier.cancelAllWorking() }
                 }
             }
         }

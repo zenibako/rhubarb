@@ -298,7 +298,7 @@ internal fun TerminalSnapshot.pathAt(cellIndex: Int): String? {
     return p.takeIf { looksLikePath }
 }
 
-/** The visible rows as text, top to bottom (trailing spaces dropped), for reading an agent's screen. */
+/** The visible rows as text, top to bottom (trailing spaces and blank rows dropped), for reading an agent's screen. */
 internal fun TerminalSnapshot.textLines(): List<String> {
     if (cols <= 0 || rows <= 0 || codepoints.size < cols * rows) return emptyList()
     val out = ArrayList<String>(rows)
@@ -314,5 +314,5 @@ internal fun TerminalSnapshot.textLines(): List<String> {
         while (end > 0 && sb[end - 1] == ' ') end--
         out.add(sb.substring(0, end))
     }
-    return out
+    return out.dropLastWhile { it.isEmpty() }
 }

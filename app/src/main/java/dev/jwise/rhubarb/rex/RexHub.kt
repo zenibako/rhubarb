@@ -344,17 +344,17 @@ class RexHub(
 
     /**
      * Read every terminal's title, status, folder and program. Panes are read several at a time
-     * (each pane's four calls together) and published in one go, so a server with many panes
-     * fills in after a few round trips instead of four per pane, one after another.
+     * (each pane's four calls together), so a server with many panes fills in after a few round
+     * trips instead of four per pane, one after another. Each pane is published as soon as it's
+     * read: held back for a slow one, it could overwrite a newer status from an event.
      */
     suspend fun refreshAllLive() {
         val blocks = _sessions.value.flatMap { s -> s.windows.flatMap { w -> w.blocks.filter { it.creator == TERMINAL }.map { s.sessionId to it.blockId } } }
         if (blocks.isEmpty()) return
         val gate = kotlinx.coroutines.sync.Semaphore(REFRESH_AT_ONCE)
-        val read = kotlinx.coroutines.coroutineScope {
-            blocks.map { (sid, bid) -> async { gate.withPermit { readBlock(sid, bid)?.let { bid to it } } } }.awaitAll().filterNotNull()
+        kotlinx.coroutines.coroutineScope {
+            for ((sid, bid) in blocks) launch { gate.withPermit { refreshBlock(sid, bid) } }
         }
-        _live.update { cur -> cur + read.associate { (bid, r) -> bid to r(cur[bid]) } }
     }
 
     suspend fun refreshBlock(sessionId: String, blockId: String) {
