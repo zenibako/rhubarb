@@ -675,7 +675,7 @@ fun TerminalCanvas(
                         else -> snapshot.fgArgb[i]
                     }
                     val styleBits = firstFlags and TEXT_STYLE_MASK
-                    val firstExtras = snapshot.graphemeExtras[i]
+                    val firstExtras = snapshot.extrasAt(i)
                     val firstGlyph = if (firstExtras == null || firstExtras.isEmpty()) null else snapshot.glyphAt(i)
                     val firstPaintChoice = if (firstGlyph == null) {
                         pickPaintChoice(
@@ -726,7 +726,7 @@ fun TerminalCanvas(
                             continue
                         }
 
-                        val extras = snapshot.graphemeExtras[j]
+                        val extras = snapshot.extrasAt(j)
                         val glyph = if (extras == null || extras.isEmpty()) null else snapshot.glyphAt(j)
                         val nextPaintChoice = if (glyph == null) {
                             pickPaintChoice(
@@ -845,7 +845,7 @@ fun TerminalCanvas(
                 ) {
                     val codepoint = snapshot.codepoints[cursorIndex]
                     if (codepoint != 0 && codepoint != 32) {
-                        val extras = snapshot.graphemeExtras[cursorIndex]
+                        val extras = snapshot.extrasAt(cursorIndex)
                         val glyph = if (extras == null || extras.isEmpty()) {
                             singleGlyphCache.getOrPut(codepoint) { String(Character.toChars(codepoint)) }
                         } else {
@@ -958,9 +958,16 @@ internal fun TerminalSnapshot.isSpacerContinuation(cellIndex: Int): Boolean {
     return ((flags[cellIndex].toInt() and 0xFF) and TerminalSnapshot.CELL_FLAG_SPACER) != 0
 }
 
+/**
+ * The extra codepoints of a multi-codepoint cell, or null. Checks the cell's flag first, so the
+ * map (and a boxed key) is only touched for the rare cells that have any.
+ */
+internal fun TerminalSnapshot.extrasAt(cellIndex: Int): IntArray? =
+    if ((flags[cellIndex].toInt() and TerminalSnapshot.CELL_FLAG_HAS_GRAPHEME) == 0) null else graphemeExtras[cellIndex]
+
 internal fun TerminalSnapshot.glyphAt(cellIndex: Int): String {
     val codepoint = codepoints[cellIndex]
-    val extras = graphemeExtras[cellIndex]
+    val extras = extrasAt(cellIndex)
     if (extras == null || extras.isEmpty()) return String(Character.toChars(codepoint))
     val builder = StringBuilder(1 + extras.size)
     builder.appendCodePoint(codepoint)
@@ -1006,17 +1013,17 @@ private const val PAINT_EMOJI: Int = 3
  * (Claude Code's ⏵⏵, U+23F5) and others come from the colour emoji font (its ⏺ bullet, U+23FA,
  * would be an orange "record" button), so they always draw as plain look-alikes, as on the Mac.
  */
-private val lookAlikes = mapOf(
-    0x23F4 to 0x25C2, 0x23F5 to 0x25B8, 0x23F6 to 0x25B4, 0x23F7 to 0x25BE, // ⏴⏵⏶⏷ → ◂▸▴▾
-    0x23F8 to 0x2016, 0x23F9 to 0x25A0, 0x23FA to 0x25CF,                  // ⏸⏹⏺ → ‖■●
-    0x23E9 to 0x00BB, 0x23EA to 0x00AB,                                    // ⏩⏪ → »«
-)
+private fun lookAlike(cp: Int): Int = when (cp) {
+    0x23F4 -> 0x25C2; 0x23F5 -> 0x25B8; 0x23F6 -> 0x25B4; 0x23F7 -> 0x25BE // ⏴⏵⏶⏷ → ◂▸▴▾
+    0x23F8 -> 0x2016; 0x23F9 -> 0x25A0; 0x23FA -> 0x25CF                  // ⏸⏹⏺ → ‖■●
+    0x23E9 -> 0x00BB; 0x23EA -> 0x00AB                                    // ⏩⏪ → »«
+    else -> cp
+}
 
 private fun displayCodepoint(cp: Int, cache: HashMap<Int, Int>, primary: Paint, fallback: Paint, emoji: Paint): Int {
-    if (cp < 0x2000) return cp
     // Always the look-alike: Paint.hasGlyph counts Android's fallback fonts, so it would report the
-    // colour emoji as a match.
-    return lookAlikes[cp] ?: cp
+    // colour emoji as a match. (A plain range check and `when`: this runs for every cell drawn.)
+    return if (cp < 0x23E9 || cp > 0x23FA) cp else lookAlike(cp)
 }
 
 private fun pickPaintChoice(

@@ -8,6 +8,9 @@ class GhosttyBridge {
         private val loadError: Throwable? = runCatching {
             System.loadLibrary("rexterm")
         }.exceptionOrNull()
+
+        /** Loads the native library (by touching this class) so the first pane doesn't wait for it. */
+        fun preload() { loadError }
     }
 
     fun nativeStatus(): String {
