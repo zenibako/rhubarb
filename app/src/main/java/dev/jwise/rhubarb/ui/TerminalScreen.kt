@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.jwise.rhubarb.RexApp
 import dev.jwise.rhubarb.ghostty.SearchMatch
+import dev.jwise.rhubarb.ghostty.textLines
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import dev.jwise.rhubarb.rex.RexHub
 import dev.jwise.rhubarb.rex.TermEvent
 import dev.jwise.rhubarb.rex.TerminalStream
@@ -102,10 +105,13 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     val h = hub ?: run { Text("Not connected"); return }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val live by h.live.collectAsState()
-    val sessions by h.sessions.collectAsState()
-    val window = sessions.firstOrNull { it.sessionId == sessionId }?.windows?.firstOrNull { w -> w.blocks.any { it.blockId == blockId } }
-    val bl = live[blockId]
+    // Only this pane's state and tab: other panes' events don't recompose this screen.
+    val blState by remember(h, blockId) { h.live.map { it[blockId] }.distinctUntilChanged() }.collectAsState(h.live.value[blockId])
+    val bl = blState
+    val windowState by remember(h, sessionId, blockId) {
+        h.sessions.map { l -> l.firstOrNull { it.sessionId == sessionId }?.windows?.firstOrNull { w -> w.blocks.any { it.blockId == blockId } } }.distinctUntilChanged()
+    }.collectAsState(h.sessions.value.firstOrNull { it.sessionId == sessionId }?.windows?.firstOrNull { w -> w.blocks.any { it.blockId == blockId } })
+    val window = windowState
     val dark = isDark()
     val termColors by app.settings.terminalColors.collectAsState()
     val palette = if (dark) TermDark else TermLight
@@ -114,6 +120,8 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     // Snapshot (the Kompakt default): still text, no live stream, no resizing the Mac's pane.
     val snapshotMode = remember { app.settings.renderer.value == dev.jwise.rhubarb.Renderer.Snapshot }
     val useGhostty = remember { app.settings.renderer.value == dev.jwise.rhubarb.Renderer.Ghostty && ghostty.available }
+    // The xterm.js page, the only renderer that needs a web view.
+    val useWeb = !useGhostty && !snapshotMode
     var snapTick by remember { mutableStateOf(0) }
     val snapTextSize by app.settings.snapshotTextSize.collectAsState()
     var canvasGrid by remember { mutableStateOf<IntArray?>(null) } // cols, rows, cellW, cellH at the canvas's font
@@ -281,9 +289,16 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
 
     val ready = remember { CompletableDeferred<Unit>() }
     val inputView = remember { TermInputView(ctx, send = { s -> key(s) }, onImage = { u, mime -> sendImages(listOf(u to mime)) }) }
+    var rx by remember { mutableStateOf(0L) }
+    // A password prompt only appears with new output, so ask the Mac after output arrives (and now
+    // and then in case one was missed), not on a fixed tick for as long as the pane is open.
+    // A snapshot pane has no output stream to go by, so it does ask on every tick.
     LaunchedEffect(h) {
+        var seenRx = -1L; var last = 0L
         while (true) {
-            if (app.foreground) {
+            val now = System.currentTimeMillis()
+            if (app.foreground && (snapshotMode || rx != seenRx || now - last > 6000)) {
+                seenRx = rx; last = now
                 val p = h.atPasswordPrompt(sessionId, blockId) == true
                 if (p != passwordPrompt) { passwordPrompt = p; inputView.secret = p }
             }
@@ -291,7 +306,6 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
         }
     }
 
-    var rx by remember { mutableStateOf(0L) }
     var jsLog by remember { mutableStateOf<String?>(null) }
 
     // Claude Code panes: read the bottom of the screen after output settles, for the answer card,
@@ -319,9 +333,23 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     // Whenever the pane comes back on screen, make sure the chat reader is running (start() does
     // nothing if it is); it's closed while the app is away.
     var resumed by remember { mutableStateOf(0) }
+    var onScreen by remember { mutableStateOf(true) }
+    // Draw-rate for the terminal: full while it shows, slow while chat covers it, none off screen.
+    LaunchedEffect(onScreen, showChat) {
+        ghostty.setPace(when {
+            !onScreen -> dev.jwise.rhubarb.ghostty.GhosttyTerminal.Pace.Paused
+            showChat -> dev.jwise.rhubarb.ghostty.GhosttyTerminal.Pace.Covered
+            else -> dev.jwise.rhubarb.ghostty.GhosttyTerminal.Pace.Live
+        })
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumed++ }
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumed++
+            // Off screen, the terminal still takes in output but isn't captured for drawing.
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) onScreen = false
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) onScreen = true
+        }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
@@ -342,13 +370,22 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
     LaunchedEffect(agentProfile) {
         val profile = agentProfile ?: run { claude = null; return@LaunchedEffect }
         var seenRx = -1L; var seenTick = -1; var last = 0L
+        var seenSnap: Any? = null
         while (true) {
             val now = System.currentTimeMillis()
-            if (app.foreground && (rx != seenRx || readTick != seenTick || now - last > 5000)) {
-                seenRx = rx; seenTick = readTick; last = now
-                if (profile === dev.jwise.rhubarb.agent.AgentProfiles.claude)
-                    dev.jwise.rhubarb.agent.PromptAnswers.read(h, sessionId, blockId)?.let { claude = it }
-                else runCatching { profile.read(h.screenTail(sessionId, blockId)) }.getOrNull()?.let { claude = it }
+            // New output, a nudge, a newly drawn screen (it can trail the output a little), or 5s.
+            val snapNow: Any? = ghostty.snapshot.value
+            if (app.foreground && (rx != seenRx || readTick != seenTick || snapNow !== seenSnap || now - last > 5000)) {
+                seenRx = rx; seenTick = readTick; last = now; seenSnap = snapNow
+                // The terminal drawn here already holds the screen: read that, with no calls to the
+                // Mac. (Scrolled back, or with the web renderer, ask the Mac as before. A button
+                // press always checks the Mac's own screen again first.)
+                val local = ghostty.snapshot.value?.takeIf { useGhostty && it.viewportAtBottom }
+                    ?.let { withContext(Dispatchers.Default) { it.textLines() } }?.takeIf { it.isNotEmpty() }
+                if (profile === dev.jwise.rhubarb.agent.AgentProfiles.claude) {
+                    if (local != null) claude = dev.jwise.rhubarb.agent.PromptAnswers.readLines(blockId, local)
+                    else dev.jwise.rhubarb.agent.PromptAnswers.read(h, sessionId, blockId)?.let { claude = it }
+                } else runCatching { profile.read(local ?: h.screenTail(sessionId, blockId)) }.getOrNull()?.let { claude = it }
             }
             delay(450)
         }
@@ -379,7 +416,8 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
         } else if (claude?.working == true) send("\u001b") else key("\r")
     }
     fun command(c: String) { jumpToLive(); send(c); inputs.trySend { delay(120); h.write(sessionId, blockId, "\r"); snapTick++ }; readTick++ }
-    val webView = remember {
+    // Created only for the web renderer (first use); Ghostty and snapshot panes never build one.
+    val webView by remember { lazy(LazyThreadSafetyMode.NONE) {
         WebView(ctx).apply {
             // Without explicit MATCH_PARENT, AndroidView gives the WebView WRAP_CONTENT and it
             // collapses to the page's content height, which is 0 for an absolutely positioned page.
@@ -402,23 +440,25 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
                 wheel = { n, c, r -> wheel(n, c, r) },
             ), "Android")
             // Only the xterm.js renderer uses the page; with Ghostty it would sit unsized and log.
-            if (!useGhostty && !snapshotMode) loadUrl("file:///android_asset/term/index.html")
+            if (useWeb) loadUrl("file:///android_asset/term/index.html")
         }
-    }
+    } }
     // Calls made before the page is ready are queued, in order, and run once it is.
     val jsQueue = remember { Channel<String>(Channel.UNLIMITED) }
-    LaunchedEffect(webView) {
+    LaunchedEffect(Unit) {
+        if (!useWeb) return@LaunchedEffect
+        webView // build it and load the page
         ready.await()
         for (code in jsQueue) webView.evaluateJavascript(code, null)
     }
-    fun js(code: String) { jsQueue.trySend(code) }
+    fun js(code: String) { if (useWeb) jsQueue.trySend(code) }
     var macTheme by remember { mutableStateOf<String?>(null) }
     // Apply the phone's palette (or the Mac's) whenever the theme or the choice changes.
     LaunchedEffect(dark, termColors, macTheme) {
         if (useGhostty) ghostty.setColors(ghosttyColors(palette, macTheme.takeIf { termColors == dev.jwise.rhubarb.TerminalColors.Mac }))
         if (termColors == dev.jwise.rhubarb.TerminalColors.App || macTheme == null) {
             js("rex.theme(${palette.toJson()})")
-            webView.setBackgroundColor(android.graphics.Color.parseColor("#" + palette.bg))
+            if (useWeb) webView.setBackgroundColor(android.graphics.Color.parseColor("#" + palette.bg))
         } else js("rex.theme($macTheme)")
     }
     jumpToLiveRef[0] = { if (useGhostty) ghostty.scrollToBottom() else js("rex.scrollToBottom()") }
@@ -430,7 +470,6 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
             status = null
             return@DisposableEffect onDispose {
                 if (app.visibleBlockId == blockId) app.visibleBlockId = null
-                webView.destroy()
             }
         }
         val stream = TerminalStream(h.control, sessionId, blockId, app.scope, if (useGhostty) ghostty::restore else null)
@@ -438,7 +477,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
         // Subscribe before the stream starts: the events flow has no replay, so anything
         // emitted before collection begins (the screen seed!) would be lost.
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            launch {
+            if (!useGhostty) launch {
                 // Flush batched output ~60x/s so a busy program doesn't flood the JS bridge.
                 while (true) {
                     delay(16)
@@ -464,7 +503,7 @@ fun TerminalScreen(sessionId: String, blockId: String, onBack: () -> Unit) {
             job.cancel(); stream.stop(); ghostty.close()
             if (app.visibleBlockId == blockId) app.visibleBlockId = null
             if (owned) app.scope.launch { release(h, sessionId, blockId) }
-            webView.destroy()
+            if (!useGhostty) webView.destroy()
         }
     }
 

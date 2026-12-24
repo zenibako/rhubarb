@@ -119,6 +119,11 @@ class RexControl(
         loopJob = scope.launch { runLoop() }
     }
 
+    @Volatile private var wake: CompletableDeferred<Unit>? = null
+
+    /** Try to reconnect now if it's waiting to retry (the network just came back). */
+    fun retryNow() { wake?.complete(Unit) }
+
     fun stop() {
         stopped = true
         loopJob?.cancel()
@@ -141,7 +146,10 @@ class RexControl(
             if (stopped) break
             _state.value = ConnState.Failed(reason)
             Log.i(TAG, "control closed: $reason; retrying in ${backoff}ms")
-            delay(backoff)
+            // Wait out the backoff, unless retryNow() says the network is back.
+            val w = CompletableDeferred<Unit>(); wake = w
+            kotlinx.coroutines.withTimeoutOrNull(backoff) { w.await() }
+            wake = null
             backoff = (backoff * 2).coerceAtMost(15_000)
             if (welcome.isCompleted) backoff = 1000L
         }

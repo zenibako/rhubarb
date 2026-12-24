@@ -132,10 +132,27 @@ class GhosttyTerminal(private val scope: CoroutineScope) {
     /** Return to live output (e.g. after typing while scrolled back). */
     fun scrollToBottom() = run { bridge.nativeScrollToActive(handle); publishSoon() }
 
+    /**
+     * How often the screen is captured for drawing: every frame while the terminal shows, a few
+     * times a second while something covers it (the chat view still reads the agent's question
+     * from it), and not at all while the app is off screen.
+     */
+    enum class Pace { Live, Covered, Paused }
+    @Volatile private var pace = Pace.Live
+    @Volatile private var stale = false
+
+    fun setPace(p: Pace) {
+        if (pace == p) return
+        pace = p
+        if (p != Pace.Paused && stale) run { publishSoon() }
+    }
+
     private fun publishSoon() {
+        if (pace == Pace.Paused) { stale = true; return }
         if (snapshotJob?.isActive == true) return
         snapshotJob = scope.launch(dispatcher) {
-            delay(16)
+            delay(if (pace == Pace.Covered) 300 else 16)
+            stale = false
             if (handle == 0L || closed) return@launch
             val raw = bridge.nativeSnapshot(handle)
             val images = TerminalSnapshot.parseImages(bridge.nativeSnapshotImages(handle))

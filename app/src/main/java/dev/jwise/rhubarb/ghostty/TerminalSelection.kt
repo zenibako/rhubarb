@@ -297,3 +297,22 @@ internal fun TerminalSnapshot.pathAt(cellIndex: Int): String? {
     val looksLikePath = (p.contains('/') && p.any { it.isLetter() }) || fileExt.containsMatchIn(p)
     return p.takeIf { looksLikePath }
 }
+
+/** The visible rows as text, top to bottom (trailing spaces and blank rows dropped), for reading an agent's screen. */
+internal fun TerminalSnapshot.textLines(): List<String> {
+    if (cols <= 0 || rows <= 0 || codepoints.size < cols * rows) return emptyList()
+    val out = ArrayList<String>(rows)
+    val sb = StringBuilder(cols)
+    for (r in 0 until rows) {
+        sb.setLength(0)
+        for (i in r * cols until (r + 1) * cols) {
+            if (isSpacerContinuation(i)) continue
+            val cp = codepoints[i]
+            if (cp == 0) sb.append(' ') else sb.append(glyphAt(i))
+        }
+        var end = sb.length
+        while (end > 0 && sb[end - 1] == ' ') end--
+        out.add(sb.substring(0, end))
+    }
+    return out.dropLastWhile { it.isEmpty() }
+}

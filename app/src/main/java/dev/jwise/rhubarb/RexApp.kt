@@ -34,6 +34,8 @@ class RexApp : Application() {
 
     /** Number of reasons to keep the connection open (UI visible, watcher service running). */
     private var holds = 0
+    /** Counts acquires, so a delayed shutdown from before the app last came back does nothing. */
+    private var acquires = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -41,6 +43,15 @@ class RexApp : Application() {
         settings = Settings(this)
         notifier = Notifier(this)
         notifier.createChannels()
+        // Reconnect as soon as a network is back, instead of waiting out the retry delay.
+        runCatching {
+            getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) { _hub.value?.control?.retryNow() }
+                })
+        }
+        // Load the terminal's native library ahead of the first pane, off the main thread.
+        scope.launch { runCatching { dev.jwise.rhubarb.ghostty.GhosttyBridge.preload() } }
     }
 
     private val prefs get() = getSharedPreferences("rex", Context.MODE_PRIVATE)
@@ -83,7 +94,7 @@ class RexApp : Application() {
         (serverUrl ?: "Rex").removePrefix("https://").removePrefix("wss://").substringBefore('.').removeSuffix("-rex")
 
     @Synchronized fun acquire(): RexHub? {
-        holds++
+        holds++; acquires++
         return ensureHub()
     }
 
@@ -91,12 +102,16 @@ class RexApp : Application() {
         holds = (holds - 1).coerceAtLeast(0)
         if (holds == 0) {
             val h = _hub.value ?: return
+            val asOf = acquires
             // Close chat helpers on the Mac while the connection still works, then drop it (unless
             // the app came back meanwhile).
             scope.launch {
                 kotlinx.coroutines.withTimeoutOrNull(3_000) { dev.jwise.rhubarb.agent.ChatFollowers.closeAll(h) }
+                // Keep the connection a little while: switching to another app and straight back
+                // then finds everything as it was, instead of connecting and loading from scratch.
+                kotlinx.coroutines.delay(LINGER_MS)
                 synchronized(this@RexApp) {
-                    if (holds == 0 && _hub.value === h) { h.stop(); _hub.value = null; reconcileJob?.cancel(); notifier.cancelAllWorking() }
+                    if (holds == 0 && acquires == asOf && _hub.value === h) { h.stop(); _hub.value = null; reconcileJob?.cancel(); notifier.cancelAllWorking() }
                 }
             }
         }
@@ -117,6 +132,8 @@ class RexApp : Application() {
     }
 
     companion object {
+        /** How long the connection is kept after the app leaves the screen (with alerts off). */
+        private const val LINGER_MS = 30_000L
         lateinit var instance: RexApp
             private set
     }

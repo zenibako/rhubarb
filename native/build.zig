@@ -94,6 +94,8 @@ fn buildLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.l
     lib.link_data_sections = true;
     lib.link_gc_sections = true;
     lib.use_llvm = true;
+    // Google Play requires 16 KB page support; x86_64 would otherwise link at 4 KB.
+    if (target.result.cpu.arch == .x86_64) lib.link_z_max_page_size = 16384;
     lib.version_script = b.path("src/version-script.map");
     b.installArtifact(lib);
     return lib;
